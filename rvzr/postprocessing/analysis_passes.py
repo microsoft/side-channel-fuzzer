@@ -13,6 +13,7 @@ from ..model_unicorn import model as uc_model, speculators_basic as uc_speculato
 from ..sandbox import CodeArea
 from ..arch.x86.target_desc import X86TargetDesc
 from ..arch.arm64.target_desc import ARM64TargetDesc
+from ..arch.riscv64.target_desc import RISCV64TargetDesc
 from ..config import CONF
 
 from .instruction_passes import BaseInstructionMinimizationPass
@@ -40,6 +41,10 @@ def _get_seq_model(data_start: int, code_start: int) -> uc_model.UnicornModel:
         model_cls = uc_model.ARM64UnicornModel
         target_desc = ARM64TargetDesc()
         interpreter = uc_interpreter.ARMExtraInterpreter
+    elif CONF.instruction_set == "riscv64":
+        model_cls = uc_model.RISCV64UnicornModel
+        target_desc = RISCV64TargetDesc()
+        interpreter = uc_interpreter.RISCV64ExtraInterpreter
     else:
         assert_never(CONF.instruction_set)
 

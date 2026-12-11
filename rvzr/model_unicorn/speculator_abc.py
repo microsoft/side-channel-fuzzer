@@ -111,7 +111,8 @@ class UnicornSpeculator(ABC):
             self._emulator.mem_write(addr, val)
 
         # restore the flags last, to avoid corruption by other operations
-        self._emulator.reg_write(self._uc_target_desc.flags_register, flags)
+        if self._uc_target_desc.flags_register != -1:
+            self._emulator.reg_write(self._uc_target_desc.flags_register, flags)
 
         # restore the taint tracking
         self._taint_tracker.rollback()
@@ -178,7 +179,8 @@ class UnicornSpeculator(ABC):
         :param include_current_inst: if True, include the effects of the current instruction in the
                                      checkpoint (used for taint tracking)
         """
-        flags: int = self._emulator.reg_read(self._uc_target_desc.flags_register)  # type: ignore
+        flags: int = self._emulator.reg_read(self._uc_target_desc.flags_register) \
+            if self._uc_target_desc.flags_register != -1 else 0  # type: ignore
         context = self._emulator.context_save()
         spec_window = self._speculation_window
         self._checkpoints.append((context, next_instruction_addr, flags, spec_window))

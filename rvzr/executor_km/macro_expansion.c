@@ -233,6 +233,29 @@ static inline uint64_t insert_relative_jmp_n_fence(uint8_t *dest, int32_t target
     *((uint32_t *)&dest[cursor]) = 0xd5033f9f;
     cursor += 4;
 
+#elif defined(ARCH_RISCV64)
+    // J-type jal x0, target: 21-bit signed PC-relative offset (2-byte aligned, +/- 1 MiB)
+    ASSERT(target < 0x100000 && target >= -0x100000 && (target & 1) == 0,
+           "insert_relative_jmp_n_fence");
+    uint32_t u = (uint32_t)target;
+    uint32_t imm20 = (u >> 20) & 0x1;
+    uint32_t imm10_1 = (u >> 1) & 0x3ff;
+    uint32_t imm11 = (u >> 11) & 0x1;
+    uint32_t imm19_12 = (u >> 12) & 0xff;
+    uint32_t jal_insn = (imm20 << 31) | (imm10_1 << 21) | (imm11 << 20) | (imm19_12 << 12) | 0x6f;
+
+    // j target (jal x0, target)
+    *((uint32_t *)&dest[cursor]) = jal_insn;
+    cursor += 4;
+
+    // fence rw, rw
+    *((uint32_t *)&dest[cursor]) = 0x0330000f;
+    cursor += 4;
+
+    // fence.i
+    *((uint32_t *)&dest[cursor]) = 0x0000100f;
+    cursor += 4;
+
 #endif
 
     return cursor;

@@ -100,7 +100,7 @@ extern macro_descr_t macro_descriptors[];
 
 #if defined(ARCH_X86_64)
 #define MACRO_PLACEHOLDER_SIZE 8
-#elif defined(ARCH_ARM)
+#elif defined(ARCH_ARM) || defined(ARCH_RISCV64)
 #define MACRO_PLACEHOLDER_SIZE 12
 #endif
 

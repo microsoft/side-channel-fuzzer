@@ -222,7 +222,7 @@ class UnicornDEH(FaultSpeculator, ABC):
             return
 
         # this instruction is dependent on a faulting instruction -> skip it
-        self._emulator.reg_write(ucc.UC_X86_REG_RIP, address + size)
+        self._emulator.reg_write(self._uc_target_desc.pc_register, address + size)
 
     @abstractmethod
     def _handle_isa_specific_corner_cases(self, instruction: Instruction,
@@ -342,6 +342,22 @@ class ARMUnicornDEH(UnicornDEH):
         curr_value = int(self._emulator.reg_read(uc_reg))  # type: ignore
         new_value = curr_value + increment
         self._emulator.reg_write(uc_reg, new_value)
+
+
+class RISCV64UnicornDEH(UnicornDEH):
+    """
+    RISC-V 64-bit implementation of delayed exception handling (DEH).
+    """
+
+    def _handle_isa_specific_corner_cases(self, instruction: Instruction,
+                                          old_dependencies: List[str],
+                                          reg_dest_operands: List[str]) -> None:
+        # On RISC-V, xor/sub with identical source registers zeros the destination
+        if instruction.name in ("sub", "subw", "xor") and len(instruction.operands) == 3:
+            op_rs1, op_rs2 = instruction.operands[1], instruction.operands[2]
+            if op_rs1.value == op_rs2.value:
+                for reg in reg_dest_operands:
+                    self._dependencies.remove(reg)
 
 
 # ==================================================================================================

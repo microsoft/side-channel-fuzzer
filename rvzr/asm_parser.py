@@ -136,7 +136,8 @@ class _CodeMapBuilder:
         line_str = line.clean_str
         if line_str[0] != ".":
             return "instruction"
-        if line_str.startswith(".global") or line_str.startswith(".intel_syntax"):
+        if line_str.startswith(".global") or line_str.startswith(".intel_syntax") \
+                or line_str.startswith(".option"):
             return "ignore"
         if line_str.startswith(".section"):
             return "section"
@@ -569,9 +570,13 @@ class AsmLineParser(ABC):
                 op = RegisterOp(op_raw, op_spec.width, op_spec.src, op_spec.dest)
             elif op_spec.type == OT.MEM:
                 address_match = re.search(r'\[(.*)\]', op_raw)
-                asm_parser_assert(address_match is not None, self._curr_ln,
-                                  "Invalid memory address")
-                address = address_match.group(1)  # type: ignore
+                if address_match is not None:
+                    address = address_match.group(1)  # type: ignore
+                else:
+                    rv_match = re.match(r'^(-?(?:0x[0-9a-f]+|[0-9]+))?\(([a-z0-9]+)\)$', op_raw)
+                    asm_parser_assert(rv_match is not None, self._curr_ln,
+                                      "Invalid memory address")
+                    address = op_raw
                 op = MemoryOp(address, op_spec.width, op_spec.src, op_spec.dest)
             elif op_spec.type == OT.IMM:
                 op = ImmediateOp(op_raw, op_spec.width)

@@ -1,0 +1,9 @@
+instruction_categories:
+  - general-arithmetic
+  - general-barrier
+  - general-bitwise
+  - general-uncond_branch
+  - general-cond_branch
+  - general-comparison
+  - general-dataxfer
+  - general-misc

@@ -83,6 +83,8 @@ def _can_set_reserved() -> bool:
 
     if CONF.instruction_set == 'arm64':
         return False  # reserved bits are not (yet?) supported on ARM64
+    if CONF.instruction_set == 'riscv64':
+        return True  # Sv39/Sv48/Sv57 reserved bit 54 is always supported on RV64
 
     assert CONF.instruction_set == 'x86-64'
     physical_bits = int(

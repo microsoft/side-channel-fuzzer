@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 # ==================================================================================================
 # Custom Types
 # ==================================================================================================
-Vendor = Literal["Intel", "AMD", "ARM", "Unknown"]
+Vendor = Literal["Intel", "AMD", "ARM", "RISC-V", "Unknown"]
 RegName = str
 RegNormalizedName = str
 RegUnicornID = int
@@ -110,7 +110,7 @@ class TargetDesc(ABC):
         "set_k2u_target":
             MacroSpec(5, "set_k2u_target", ("actor_id", "function_id", "", "")),
         "switch_k2u":
-            MacroSpec(6, "switch_k2u", ("actor_id", "", "", "")),
+            MacroSpec(6, "switch_k2u", ("actor_id", "int", "", "")),
         "set_u2k_target":
             MacroSpec(7, "set_u2k_target", ("actor_id", "function_id", "", "")),
         "switch_u2k":
@@ -196,6 +196,8 @@ class TargetDesc(ABC):
             return "AMD"
         if b"ARM" in output:
             return "ARM"
+        if b"riscv64" in output or b"RISC-V" in output:
+            return "RISC-V"
         return "Unknown"
 
     @staticmethod

@@ -18,6 +18,7 @@ classifiers = [
 dependencies = [
     "unicorn==1.0.3; platform_machine == 'x86_64'",
     "unicorn; platform_machine == 'aarch64'",
+    "unicorn; platform_machine == 'riscv64'",
     "pyyaml",
     "types-pyyaml",
     "numpy",

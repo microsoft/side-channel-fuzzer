@@ -225,8 +225,9 @@ class InstructionSimplificationPass(BaseInstructionMinimizationPass):
     }
 
     def run(self, test_case: TestCaseProgram, inputs: List[InputData]) -> TestCaseProgram:
-        if CONF.instruction_set == "arm64":
-            warning("postprocessor", "--enable-simplification-pass has no effect on ARM64")
+        if CONF.instruction_set in ("arm64", "riscv64"):
+            warning("postprocessor",
+                    f"--enable-simplification-pass has no effect on {CONF.instruction_set}")
             return test_case
 
         inst_ids = self.minimization_loop(test_case, inputs)
@@ -274,6 +275,11 @@ class ConstantSimplificationPass(BaseInstructionMinimizationPass):
             self._match_hex = re.compile(r"^#-?0x[0-9a-f]+$")
             self._match_bin = re.compile(r"^#-?0b[01]+$")
             self._replacement = "#1"  # this value is safe as both an immediate and a bitmask
+        elif CONF.instruction_set == "riscv64":
+            self._match_dec = re.compile(r"^-?[0-9]+$")
+            self._match_hex = re.compile(r"^-?0x[0-9a-f]+$")
+            self._match_bin = re.compile(r"^-?0b[01]+$")
+            self._replacement = "0"
         else:
             assert_never(CONF.instruction_set)
 
@@ -383,6 +389,9 @@ class NopReplacementPass(BaseInstructionMinimizationPass):
     _replacements_arm64 = {
         4: "nop",  # all instructions are 4 bytes
     }
+    _replacements_riscv64 = {
+        4: "nop",  # all instructions are 4 bytes (.option norvc)
+    }
 
     def __init__(self, fuzzer: Fuzzer, instruction_set_spec: InstructionSet,
                  progress: ProgressPrinter):
@@ -391,13 +400,20 @@ class NopReplacementPass(BaseInstructionMinimizationPass):
             self._replacements = self._replacements_x86
         elif CONF.instruction_set == "arm64":
             self._replacements = self._replacements_arm64
+        elif CONF.instruction_set == "riscv64":
+            self._replacements = self._replacements_riscv64
         else:
             assert_never(CONF.instruction_set)
 
-        self._match_jump = re.compile(r"^j[a-z]* .*") if CONF.instruction_set == "x86-64" else \
-            re.compile(r"^b\.[a-z]* .*|^bl[a-z]* .*")
-        self._match_loop = re.compile(r"^loop[a-z]* .*") if CONF.instruction_set == "x86-64" else \
-            re.compile(r"^cbz .*|^cbnz .*|^tbnz .*|^tbz .*")
+        if CONF.instruction_set == "x86-64":
+            self._match_jump = re.compile(r"^j[a-z]* .*")
+            self._match_loop = re.compile(r"^loop[a-z]* .*")
+        elif CONF.instruction_set == "arm64":
+            self._match_jump = re.compile(r"^b\.[a-z]* .*|^bl[a-z]* .*")
+            self._match_loop = re.compile(r"^cbz .*|^cbnz .*|^tbnz .*|^tbz .*")
+        else:
+            self._match_jump = re.compile(r"^(b[a-z]+|j|jal|jalr|call) .*")
+            self._match_loop = re.compile(r"$^")
 
     def run(self, test_case: TestCaseProgram, inputs: List[InputData]) -> TestCaseProgram:
         modified_ids = self.minimization_loop(test_case, inputs, skip_instrumentation_lines=True)
@@ -444,6 +460,8 @@ class NopReplacementPass(BaseInstructionMinimizationPass):
         with open("tmp.asm", "w") as f:
             if CONF.instruction_set == "x86-64":
                 f.write(".intel_syntax noprefix\n")
+            elif CONF.instruction_set == "riscv64":
+                f.write(".option norvc\n")
             f.write(line)
             f.write("\n")
         run("as tmp.asm -o tmp.o", shell=True, check=True)
