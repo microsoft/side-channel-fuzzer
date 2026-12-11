@@ -14,6 +14,10 @@ import numpy as np
 import unicorn as uc
 import unicorn.x86_const as x86ucc  # type: ignore # no type hints for unicorn.x86_const
 import unicorn.arm64_const as armucc  # type: ignore # no type hints for unicorn.arm_const
+try:
+    import unicorn.riscv_const as rvucc  # type: ignore # Unicorn 2.x only
+except ImportError:
+    rvucc = None  # type: ignore
 from unicorn import Uc, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, \
     UC_HOOK_MEM_UNMAPPED, UcError, UC_MEM_WRITE, UC_PROT_NONE, UC_PROT_READ
 
@@ -515,8 +519,9 @@ class UnicornModel(Model, ABC):
         # the emulator becomes corrupted
         self.emulator.context_restore(self.state.previous_context)
         # another workaround, specifically for flags
-        flags_id = self._target_desc.uc_target_desc.reg_norm_to_constant["FLAGS"]
-        self.emulator.reg_write(flags_id, self.emulator.reg_read(flags_id))
+        flags_id = self._target_desc.uc_target_desc.flags_register
+        if flags_id != -1:
+            self.emulator.reg_write(flags_id, self.emulator.reg_read(flags_id))
 
     @abstractmethod
     def _load_input(self, input_: InputData) -> None:
@@ -796,3 +801,125 @@ class ARM64UnicornModel(UnicornModel):
                       f"  x4={x4} "
                       f"x5={x5} "
                       f"flags=0b{flags}\n")
+
+
+# ==================================================================================================
+# Public: riscv64 implementation of the Unicorn Backend
+# ==================================================================================================
+class RISCV64UnicornModel(UnicornModel):
+    """ Model for riscv64 architecture """
+
+    def __init__(self,
+                 bases: BaseAddrTuple,
+                 target_desc: TargetDesc,
+                 speculator_cls: Type[UnicornSpeculator],
+                 tracer_cls: Type[UnicornTracer],
+                 interpreter_cls: Type[ExtraInterpreter],
+                 enable_mismatch_check_mode: bool = False) -> None:
+
+        if rvucc is None:
+            raise RuntimeError("RISC-V emulation requires Unicorn >= 2.0 (unicorn.riscv_const)")
+
+        self._architecture = (uc.UC_ARCH_RISCV, uc.UC_MODE_RISCV64)  # type: ignore
+        self._flags_id = -1
+
+        self.underflow_pad_values = bytes(SandboxLayout.data_area_size(DataArea.UNDERFLOW_PAD))
+        self.overflow_pad_values = bytes(SandboxLayout.data_area_size(DataArea.OVERFLOW_PAD))
+
+        super().__init__(bases, target_desc, speculator_cls, tracer_cls, interpreter_cls,
+                         enable_mismatch_check_mode)
+        self._has_tlb_flush = hasattr(uc, "UC_CTL_TLB_FLUSH")
+
+    def _flush_tlb(self) -> None:
+        if self._has_tlb_flush:
+            # Unicorn 2.1+ exposes UC_CTL_TLB_FLUSH via __ctl_w
+            self.emulator._Uc__ctl_w(uc.UC_CTL_TLB_FLUSH)  # type: ignore  # pylint: disable=protected-access
+        else:
+            # Unicorn 2.0.x fallback: toggling protection on the first page (START/UNDERFLOW_PAD)
+            # triggers a full QEMU SoftMMU TLB flush without touching FAULTY page perms.
+            pad_addr = self.layout.get_data_addr(DataArea.START, 0)
+            self.emulator.mem_protect(pad_addr, 0x1000, UC_PROT_NONE)
+            self.emulator.mem_protect(pad_addr, 0x1000, uc.UC_PROT_ALL)
+
+    def instruction_callback(self, address: int, size: int) -> None:
+        super().instruction_callback(address, size)
+        # Workaround for Unicorn 2.x RISC-V SoftMMU bug where cached TLB entries bypass
+        # UC_HOOK_MEM_READ/WRITE hooks on subsequent accesses to the same page.
+        # In mismatch-check mode only final GPRs are compared (no memory trace/taint needed).
+        if not self._enable_mismatch_check_mode and not self.state.is_exit_addr(address):
+            inst = self.state.current_instruction
+            if inst is not None and inst.has_mem_operand(True):
+                self._flush_tlb()
+
+    def _load_input(self, input_: InputData) -> None:
+        """
+        Set the memory and register values in the emulator according to the input object provided.
+        """
+        def write_area(area: DataArea, actor_id: int, data: bytes) -> None:
+            em.mem_write(self.layout.get_data_addr(area, actor_id), data)
+
+        em = self.emulator
+        regs = self._uc_target_desc.usable_registers
+
+        n_actors = self.state.current_test_case().n_actors()
+        init_gpr: List[np.uint64] = []
+        for actor_id in range(n_actors):
+            input_fragment = input_[actor_id].copy()
+
+            write_area(DataArea.OVERFLOW_PAD, actor_id, self.overflow_pad_values)
+            write_area(DataArea.UNDERFLOW_PAD, actor_id, self.underflow_pad_values)
+            write_area(DataArea.MAIN, actor_id, input_fragment['main'].tobytes())
+            write_area(DataArea.FAULTY, actor_id, input_fragment['faulty'].tobytes())
+            write_area(DataArea.GPR, actor_id, input_fragment['gpr'].tobytes())
+            write_area(DataArea.SIMD, actor_id, input_fragment['simd'].tobytes())
+
+            if actor_id == 0:
+                init_gpr = input_fragment['gpr']
+
+        # Initialize the 6 usable GPRs (a0..a5); slot 6 (zero) and slot 7 (sp) are handled below
+        for i in range(6):
+            em.reg_write(regs[i], int(init_gpr[i]))
+
+        em.reg_write(self._uc_target_desc.sp_register,
+                     self.layout.get_data_addr(DataArea.RSP_INIT, 0))
+        em.reg_write(self._uc_target_desc.actor_base_register,
+                     self.layout.get_data_addr(DataArea.MAIN, 0))
+
+    def print_registers(self, oneline: bool = False) -> None:
+
+        def compressed(val: int) -> str:
+            if self.layout.is_data_addr(val):
+                return f"base+0x{self.layout.data_addr_to_offset(val):<9x}"
+            return f"0x{val:016x}"
+
+        em = self.emulator
+        a0 = compressed(em.reg_read(rvucc.UC_RISCV_REG_A0))  # type: ignore
+        a1 = compressed(em.reg_read(rvucc.UC_RISCV_REG_A1))  # type: ignore
+        a2 = compressed(em.reg_read(rvucc.UC_RISCV_REG_A2))  # type: ignore
+        a3 = compressed(em.reg_read(rvucc.UC_RISCV_REG_A3))  # type: ignore
+        a4 = compressed(em.reg_read(rvucc.UC_RISCV_REG_A4))  # type: ignore
+        a5 = compressed(em.reg_read(rvucc.UC_RISCV_REG_A5))  # type: ignore
+
+        if not oneline:
+            print("\n\nRegisters:")
+            print(f"a0: {a0}")
+            print(f"a1: {a1}")
+            print(f"a2: {a2}")
+            print(f"a3: {a3}")
+            print(f"a4: {a4}")
+            print(f"a5: {a5}")
+        else:
+            if CONF.color:
+                print(f"  {BLUE}a0={COL_RESET}{a0} "
+                      f"{BLUE}a1={COL_RESET}{a1} "
+                      f"{BLUE}a2={COL_RESET}{a2}\n"
+                      f"  {BLUE}a3={COL_RESET}{a3} "
+                      f"{BLUE}a4={COL_RESET}{a4} "
+                      f"{BLUE}a5={COL_RESET}{a5}\n")
+            else:
+                print(f"  a0={a0} "
+                      f"a1={a1} "
+                      f"a2={a2} "
+                      f"a3={a3}\n"
+                      f"  a4={a4} "
+                      f"a5={a5}\n")

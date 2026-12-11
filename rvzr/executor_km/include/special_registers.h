@@ -31,6 +31,9 @@ typedef struct {
     uint64_t sp_el0;
     uint64_t sp_el1;
     uint64_t elr_el1;
+#elif defined(ARCH_RISCV64)
+    uint64_t sstatus;
+    uint64_t scounteren;
 #endif
 } __attribute__((packed)) special_registers_t;
 

@@ -25,11 +25,11 @@ typedef struct {
     uint64_t unused1;
 #ifdef ARCH_X86_64
     uint8_t unused[UTIL_VARS_MAX - sizeof(measurement_t) - (2 * sizeof(uint64_t))];
-#elif defined(ARCH_ARM)
+#elif defined(ARCH_ARM) || defined(ARCH_RISCV64)
     uint64_t k2u_target_address; // target address for k2u switches
     uint64_t u2k_target_address; // target address for u2k switches
     uint8_t unused[UTIL_VARS_MAX - sizeof(measurement_t) - (4 * sizeof(uint64_t))];
-#endif // ARCH_ARM
+#endif // ARCH_ARM || ARCH_RISCV64
 } util_vars_t;
 
 /// @brief Utility data structure used by various primitives in the test case.

@@ -66,6 +66,7 @@ function type_check() {
         MYPYPATH=rvzr/ python3 -m mypy --strict tests/unit_*.py --no-warn-unused-ignores --untyped-calls-exclude=elftools
         MYPYPATH=rvzr/ python3 -m mypy --strict tests/x86_tests/unit_*.py --no-warn-unused-ignores --untyped-calls-exclude=elftools
         MYPYPATH=rvzr/ python3 -m mypy --strict tests/arm64/unit_*.py --no-warn-unused-ignores --untyped-calls-exclude=elftools
+        MYPYPATH=rvzr/ python3 -m mypy --strict tests/riscv64/unit_*.py --no-warn-unused-ignores --untyped-calls-exclude=elftools
         cd - >/dev/null || exit
     fi
 
@@ -192,6 +193,17 @@ function arch_unit_tests() {
         echo "-------------"
         cd - >/dev/null || exit
         # exit
+    elif [ "$ARCH" == "riscv64" ]; then
+        echo ""
+        echo "===== riscv64 unit tests ====="
+        cd $SCRIPT_DIR/.. || exit
+        python3 -m unittest tests.riscv64.unit_isa_loader -v
+        echo "-------------"
+        python3 -m unittest tests.riscv64.unit_generators -v
+        echo "-------------"
+        python3 -m unittest tests.riscv64.unit_model -v
+        echo "-------------"
+        cd - >/dev/null || exit
     else
         echo ""
         echo "===== arm64 unit tests ====="
@@ -267,7 +279,7 @@ function main() {
     fi
 
     VENDOR="$(lscpu | grep Vendor | awk '{print $3}')"
-    ARCH="$(lscpu | grep Architecture | awk '{print $2}')"
+    ARCH="$(uname -m)"
 
     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
     ALL_PY=$(find rvzr/ -name "*.py" | grep -v "config" | grep -v "fuzzer")

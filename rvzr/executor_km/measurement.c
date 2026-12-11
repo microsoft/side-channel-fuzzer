@@ -32,6 +32,8 @@
 #include "vmx.h"
 #elif defined(ARCH_ARM)
 
+#elif defined(ARCH_RISCV64)
+#include <asm/csr.h>
 #endif
 
 measurement_t *measurements = NULL; // global
@@ -74,6 +76,10 @@ static int check_test_case_entry(void)
     }
 #ifdef ARCH_X86_64
     if (!pte_exec(*tc_pte)) {
+        return -1;
+    }
+#elif defined(ARCH_RISCV64)
+    if (!(pte_val(*tc_pte) & _PAGE_EXEC)) {
         return -1;
     }
 #endif
@@ -131,8 +137,10 @@ static int pre_run(unsigned long *irq_flags)
     ASSERT(inputs->data, "trace_test_case");
 
     // Configure performance counters
+#ifndef ARCH_RISCV64
     err |= pfc_configure();
     CHECK_ERR("trace_test_case:pfc_configure");
+#endif
 
     // Enable FPU - just in case, we might use it within the test case
 #ifdef ARCH_X86_64
@@ -141,6 +149,16 @@ static int pre_run(unsigned long *irq_flags)
 
     // Prevent preemption
     get_cpu();
+
+#ifdef ARCH_RISCV64
+    // On RISC-V, configure SBI PMU after pinning to the current hart so hpmcounter3
+    // is configured on the exact hart that executes the test case.
+    err |= pfc_configure();
+    if (err) {
+        put_cpu();
+        CHECK_ERR("trace_test_case:pfc_configure");
+    }
+#endif
 
     unsigned long flags;
     raw_local_irq_save(flags);
@@ -272,7 +290,16 @@ int run_experiment(void)
         long i_ = (i < 0) ? 0 : i;
 
         // Prepare sandbox
+#ifdef ARCH_RISCV64
+        // Temporarily enable sstatus.SUM when writing inputs to PL_USER actor pages
+        if (test_case->features.includes_user_actors)
+            csr_set(CSR_SSTATUS, SR_SUM);
         load_sandbox_data(i_);
+        if (test_case->features.includes_user_actors)
+            csr_clear(CSR_SSTATUS, SR_SUM);
+#else
+        load_sandbox_data(i_);
+#endif
         set_faulty_page_permissions();
 
         // Catch all exceptions

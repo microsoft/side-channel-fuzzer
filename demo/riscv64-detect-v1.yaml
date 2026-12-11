@@ -1,0 +1,34 @@
+# RISC-V 64-bit Spectre V1 (conditional branch misprediction) detection config
+#
+# Usage:
+#   ./revizor.py fuzz -s tests/riscv64/min_riscv64.json -c demo/riscv64-detect-v1.yaml -n 100 -i 40
+
+# contract
+contract_observation_clause: ct
+contract_execution_clause:
+  - seq
+
+# tested instructions
+instruction_categories:
+  - general-arithmetic
+  - general-bitwise
+  - general-comparison
+  - general-cond_branch
+  - general-dataxfer
+
+# executor configuration (F+R is deterministic across both PLRU and random-replacement L1D)
+executor_mode: F+R
+executor_sample_sizes:
+  - 10
+
+# fuzzing configuration
+enable_speculation_filter: true
+enable_observation_filter: true
+program_size: 24
+avg_mem_accesses: 8
+min_bb_per_function: 3
+max_bb_per_function: 4
+inputs_per_class: 2
+
+program_generator_seed: 42
+data_generator_seed: 42

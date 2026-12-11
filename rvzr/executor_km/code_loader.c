@@ -16,6 +16,9 @@
 #include "x86/entry_exit_points.h"
 #elif defined(ARCH_ARM)
 #include "arm64/entry_exit_points.h"
+#elif defined(ARCH_RISCV64)
+#include <asm/cacheflush.h>
+#include "riscv64/entry_exit_points.h"
 #endif
 
 // =================================================================================================
@@ -51,6 +54,10 @@ int load_sandbox_code(void)
         else
             err |= load_section(section_id);
     }
+#ifdef ARCH_RISCV64
+    // Ensure I-cache sees the newly written test case instructions across all harts
+    flush_icache_all();
+#endif
     return err;
 }
 

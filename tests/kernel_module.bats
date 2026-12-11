@@ -8,7 +8,7 @@ setup() {
     # get the containing directory of this file
     DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" >/dev/null 2>&1 && pwd)"
     VENDOR="$(lscpu | grep Vendor | awk '{print $3}')"
-    ARCH="$(lscpu | grep Architecture | awk '{print $2}')"
+    ARCH="$(uname -m)"
 }
 
 function x86_only() {
@@ -43,8 +43,10 @@ function load_test_case() {
     local asm_file=$2
     local dest_file=$3
 
-    if [ $ARCH == "x86_64" ]; then
+    if [ "$ARCH" == "x86_64" ]; then
         ${DIR}/scripts/create_rcbf_file.py $asm_file $dest_file x86
+    elif [ "$ARCH" == "riscv64" ]; then
+        ${DIR}/scripts/create_rcbf_file.py $asm_file $dest_file riscv64
     else
         ${DIR}/scripts/create_rcbf_file.py $asm_file $dest_file arm64
     fi
@@ -137,8 +139,10 @@ function set_default_config() {
     tmpbin=$(mktemp /tmp/revizor-test.XXXXXX.o)
     tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
 
-    if [ $ARCH == "x86_64" ]; then
+    if [ "$ARCH" == "x86_64" ]; then
         echo "mov \$1, %rax; mov \$2, %rbx; mov \$3, %rcx; mov \$4, %rdx; mov \$5, %rsi; mov \$6, %rdi;" >$tmpasm
+    elif [ "$ARCH" == "riscv64" ]; then
+        echo "li a0, 1; li a1, 2; li a2, 3; li a3, 4; li a4, 5; li a5, 6;" >$tmpasm
     else
         echo "mov x0, 1; mov x1, 2; mov x2, 3; mov x3, 4; mov x4, 5; mov x5, 6;" >$tmpasm
     fi

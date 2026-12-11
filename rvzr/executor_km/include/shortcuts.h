@@ -214,6 +214,8 @@ static inline void native_page_invalidate(uint64_t hva)
     hva >>= 12;
     hva &= 0xfffffffffffULL;
     asm volatile("dsb ishst\n tlbi vale1is, %0\n dsb ish\n" ::"r"(hva) : "memory");
+#elif defined(ARCH_RISCV64)
+    asm volatile("sfence.vma %0, zero" ::"r"(hva) : "memory");
 #endif
 }
 

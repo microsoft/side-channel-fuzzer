@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 """
 from __future__ import annotations
 
+import platform
 import random
 import re
 from typing import TYPE_CHECKING, List, Tuple, Optional, Final, Callable, Dict, TextIO, Iterable
@@ -385,7 +386,12 @@ def assemble(test_case: TestCaseProgram) -> None:
     obj_file = obj_container.obj_path
 
     try:
-        out = run(f"as {asm_file} -o {obj_file}", shell=True, check=True, capture_output=True)
+        if CONF.instruction_set == "riscv64":
+            as_bin = "as" if platform.machine() == "riscv64" else "riscv64-linux-gnu-as"
+            as_cmd = f"{as_bin} -march=rv64imafd_zicsr_zifencei {asm_file} -o {obj_file}"
+        else:
+            as_cmd = f"as {asm_file} -o {obj_file}"
+        out = run(as_cmd, shell=True, check=True, capture_output=True)
     except CalledProcessError as e:
         error_msg = e.stderr.decode()
         if "Assembler messages:" in error_msg:

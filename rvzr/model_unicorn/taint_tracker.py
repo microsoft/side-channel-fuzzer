@@ -28,6 +28,7 @@ _ARCH_INITIAL_OBSERVATIONS_X86_64 = [
     "AC"
 ]
 _ARCH_INITIAL_OBSERVATIONS_ARM64 = ["R0", "R1", "R2", "R3", "R4", "R5", "N", "Z", "C", "V"]
+_ARCH_INITIAL_OBSERVATIONS_RISCV64 = ["R0", "R1", "R2", "R3", "R4", "R5"]
 
 
 # ==================================================================================================
@@ -64,8 +65,8 @@ class UnicornTaintTracker:
     _dependencies: _Dependencies
 
     def __init__(self, bases: BaseAddrTuple, target_desc: TargetDesc):
-        assert CONF.instruction_set in ["x86-64", "arm64"], \
-               "Taint tracking is only supported for x86_64 and arm64"
+        assert CONF.instruction_set in ["x86-64", "arm64", "riscv64"], \
+               "Taint tracking is only supported for x86_64, arm64, and riscv64"
 
         self._data_start = bases[0]
         self._target_desc = target_desc
@@ -77,6 +78,8 @@ class UnicornTaintTracker:
                 self._initial_observations = _ARCH_INITIAL_OBSERVATIONS_X86_64
             elif CONF.instruction_set == "arm64":
                 self._initial_observations = _ARCH_INITIAL_OBSERVATIONS_ARM64
+            elif CONF.instruction_set == "riscv64":
+                self._initial_observations = _ARCH_INITIAL_OBSERVATIONS_RISCV64
         else:
             self._initial_observations = []
 
@@ -371,7 +374,7 @@ class _TrackedInstruction:
 
             # Memory: record the names of the address registers
             if isinstance(op, MemoryOp):
-                for sub_op in re.split(r'\+|-|\*| ', op.value):
+                for sub_op in re.split(r'\+|-|\*| |\(|\)', op.value):
                     if sub_op and sub_op in reg_normalizer:
                         self.mem_address_regs.add(reg_normalizer[sub_op])
                 continue
@@ -379,7 +382,7 @@ class _TrackedInstruction:
             if isinstance(op, AgenOp):
                 # LEA operand: record the names of the address registers
                 # Note that we record the names in self.src_regs, because it's not a memory access
-                for sub_op in re.split(r'\+|-|\*| ', op.value):
+                for sub_op in re.split(r'\+|-|\*| |\(|\)', op.value):
                     if sub_op and sub_op in reg_normalizer:
                         self.src_regs.add(reg_normalizer[sub_op])
                 continue
@@ -389,6 +392,9 @@ class _TrackedInstruction:
                 continue
 
             assert_never(op)
+
+        if self.inst.is_control_flow:
+            self.dest_regs.add("RIP")
 
 
 class _Dependencies:

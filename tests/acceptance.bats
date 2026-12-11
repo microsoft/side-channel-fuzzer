@@ -9,7 +9,7 @@ CPU_MODEL=$(cat /proc/cpuinfo | grep "model" | head -n 1 | cut -d: -f2 | tr -d '
 # ------------------------------------------------------------------------------
 function setup() {
     VENDOR="$(lscpu | grep Vendor | awk '{print $3}')"
-    ARCH="$(lscpu | grep Architecture | awk '{print $2}')"
+    ARCH="$(uname -m)"
 
     PROJECT_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../" >/dev/null 2>&1 && pwd)"
 
@@ -19,6 +19,9 @@ function setup() {
     elif [ "$ARCH" == "aarch64" ]; then
         ASM_DIR="$PROJECT_ROOT/tests/arm64/asm"
         CONF_DIR="$PROJECT_ROOT/tests/arm64/configs"
+    elif [ "$ARCH" == "riscv64" ]; then
+        ASM_DIR="$PROJECT_ROOT/tests/riscv64/asm"
+        CONF_DIR="$PROJECT_ROOT/tests/riscv64/configs"
     fi
 
     if [ "$ARCH" == "x86_64" ]; then
@@ -30,6 +33,8 @@ function setup() {
         fi
     elif [ "$ARCH" == "aarch64" ]; then
         ISA="$PROJECT_ROOT/tests/arm64/min_arm64.json"
+    elif [ "$ARCH" == "riscv64" ]; then
+        ISA="$PROJECT_ROOT/tests/riscv64/min_riscv64.json"
     fi
 
     cli="$PROJECT_ROOT/revizor.py"

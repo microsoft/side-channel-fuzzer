@@ -157,7 +157,7 @@ This option is helps a lot with readability, but may produce corrupted output wh
         instruction_set: <isa>
         ```
     === "Available Options"
-        `x86-64` | `arm64`
+        `x86-64` | `arm64` | `riscv64`
 
 #### `instruction_categories`
 
@@ -713,7 +713,7 @@ The following options are available for each actor:
         executor: <type>
         ```
     === "Available Options"
-        `x86-64-intel` | `x86-64-amd` | `arm64`
+        `x86-64-intel` | `x86-64-amd` | `arm64` | `riscv64`
 
 #### `executor_mode`
 
