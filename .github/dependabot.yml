@@ -2,6 +2,9 @@ version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
+    ignore:
+      # The gh-aw compiler pins a matching setup action in the generated workflow.
+      - dependency-name: "github/gh-aw-actions/setup"
     groups:
       github-actions:
         patterns: ["*"]
