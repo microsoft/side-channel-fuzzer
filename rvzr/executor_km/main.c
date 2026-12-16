@@ -52,7 +52,7 @@
 #endif
 #endif
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 7, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 7, 0) && !defined(ARCH_RISCV64)
 #define KPROBE_LOOKUP 1
 #include <linux/kprobes.h>
 static struct kprobe kp = {.symbol_name = "kallsyms_lookup_name"};
@@ -571,7 +571,12 @@ static ssize_t dbg_guest_page_tables_show(struct kobject *kobj, struct kobj_attr
 /// @return 0 on success, negative errno on failure
 static inline int _get_required_kernel_functions(void)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
+#if defined(ARCH_RISCV64)
+    // Use direct PTE manipulation on RISC-V so we do not depend on CONFIG_KPROBES
+    // or non-exported set_memory_x/set_memory_nx symbols.
+    set_memory_x = riscv_set_memory_x;
+    set_memory_nx = riscv_set_memory_nx;
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
 #ifdef KPROBE_LOOKUP
     typedef unsigned long (*kallsyms_lookup_name_t)(const char *name);
     kallsyms_lookup_name_t kallsyms_lookup_name;
@@ -618,6 +623,9 @@ static inline cpuinfo_t *get_cpuinfo(void)
     cpuinfo->revision = midr_el1 & 0xF;
 
     return cpuinfo;
+#elif defined(ARCH_RISCV64)
+    cpuinfo_t *cpuinfo = kzalloc(sizeof(cpuinfo_t), GFP_KERNEL);
+    return cpuinfo;
 #endif
 }
 
@@ -647,7 +655,7 @@ static int check_cpu_compat(void)
                phys_addr_width, PHYSICAL_WIDTH);
         return -1;
     }
-#elif defined(ARCH_ARM)
+#elif defined(ARCH_ARM) || defined(ARCH_RISCV64)
     // Nothing so far
 #endif
     return 0;
@@ -763,7 +771,7 @@ static void __exit executor_exit(void)
     free_svm();
 #endif
 
-#if defined(ARCH_ARM)
+#if defined(ARCH_ARM) || defined(ARCH_RISCV64)
     if (cpuinfo)
         kfree(cpuinfo);
 #endif

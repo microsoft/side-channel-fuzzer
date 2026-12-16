@@ -31,6 +31,10 @@ struct idt_data {
 // FIXME: exception handling is not implemented for ARM
 #define HANDLED_FAULTS_DEFAULT 0
 
+#elif defined(ARCH_RISCV64)
+
+#define HANDLED_FAULTS_DEFAULT 0
+
 #endif
 
 extern char *fault_handler;

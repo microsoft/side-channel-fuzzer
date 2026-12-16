@@ -19,6 +19,9 @@ from .arch.x86 import asm_parser as x86_asm_parser, \
 from .arch.arm64 import asm_parser as arm64_asm_parser, \
     executor as arm64_executor, fuzzer as arm64_fuzzer, generator as arm64_generator, \
     target_desc as arm64_target_desc, get_spec as arm64_get_spec
+from .arch.riscv64 import asm_parser as riscv64_asm_parser, \
+    executor as riscv64_executor, fuzzer as riscv64_fuzzer, generator as riscv64_generator, \
+    target_desc as riscv64_target_desc, get_spec as riscv64_get_spec
 from .config import CONF, ConfigException
 
 if TYPE_CHECKING:
@@ -44,6 +47,7 @@ class FactoryException(SystemExit):
 _TARGET_DESC: Dict[str, Type[TargetDesc]] = {
     "x86-64": x86_target_desc.X86TargetDesc,
     "arm64": arm64_target_desc.ARM64TargetDesc,
+    "riscv64": riscv64_target_desc.RISCV64TargetDesc,
 }
 
 
@@ -61,6 +65,10 @@ def get_fuzzer(instruction_set_path: str, working_directory: str, existing_test_
         if CONF.instruction_set == "arm64":
             return arm64_fuzzer.ARM64ArchitecturalFuzzer(instruction_set_path, working_directory,
                                                          existing_test_case, input_paths)
+        if CONF.instruction_set == "riscv64":
+            return riscv64_fuzzer.RISCV64ArchitecturalFuzzer(instruction_set_path,
+                                                             working_directory, existing_test_case,
+                                                             input_paths)
         raise ConfigException("ERROR: unknown value of `instruction_set` configuration option")
     if CONF.fuzzer == "archdiff":
         if CONF.instruction_set == "x86-64":
@@ -69,6 +77,9 @@ def get_fuzzer(instruction_set_path: str, working_directory: str, existing_test_
         if CONF.instruction_set == "arm64":
             return arm64_fuzzer.ARM64ArchDiffFuzzer(instruction_set_path, working_directory,
                                                     existing_test_case, input_paths)
+        if CONF.instruction_set == "riscv64":
+            return riscv64_fuzzer.RISCV64ArchDiffFuzzer(instruction_set_path, working_directory,
+                                                        existing_test_case, input_paths)
         raise ConfigException("ERROR: unknown value of `instruction_set` configuration option")
     if CONF.fuzzer == "basic":
         if CONF.instruction_set == "x86-64":
@@ -77,6 +88,9 @@ def get_fuzzer(instruction_set_path: str, working_directory: str, existing_test_
         if CONF.instruction_set == "arm64":
             return arm64_fuzzer.ARM64Fuzzer(instruction_set_path, working_directory,
                                             existing_test_case, input_paths)
+        if CONF.instruction_set == "riscv64":
+            return riscv64_fuzzer.RISCV64Fuzzer(instruction_set_path, working_directory,
+                                                existing_test_case, input_paths)
         raise ConfigException("ERROR: unknown value of `instruction_set` configuration option")
     raise ConfigException("ERROR: unknown value of `fuzzer` configuration option")
 
@@ -88,6 +102,7 @@ _EXECUTORS = {
     'x86-64-intel': x86_executor.X86IntelExecutor,
     'x86-64-amd': x86_executor.X86AMDExecutor,
     'arm64': arm64_executor.ARM64Executor,
+    'riscv64': riscv64_executor.RISCV64Executor,
 }
 
 
@@ -149,6 +164,13 @@ _SPECULATORS_ARM64: Dict[str, Type[speculator_abc.UnicornSpeculator]] = {
     "delayed-exception-handling": speculators_fault.ARMUnicornDEH,
 }
 
+_SPECULATORS_RISCV64: Dict[str, Type[speculator_abc.UnicornSpeculator]] = {
+    **_SPECULATORS_GENERIC,
+    "cond": speculators_basic.RISCV64CondSpeculator,
+    "conditional_br_misprediction": speculators_basic.RISCV64CondSpeculator,
+    "delayed-exception-handling": speculators_fault.RISCV64UnicornDEH,
+}
+
 
 def _get_exec_clause_name() -> str:
     """ Determine the name of the execution clause based on the configuration options """
@@ -184,6 +206,17 @@ def _get_arm64_unicorn_model(bases: BaseAddrTuple, obs_clause_name: str, exec_cl
     interpreter_cls = interpreter.ARMExtraInterpreter
     model_ = uc_model.ARM64UnicornModel(bases, target_desc, speculator_cls, tracer_cls,
                                         interpreter_cls, enable_mismatch_check_mode)
+    return model_
+
+
+def _get_riscv64_unicorn_model(bases: BaseAddrTuple, obs_clause_name: str, exec_clause_name: str,
+                               enable_mismatch_check_mode: bool) -> model.Model:
+    target_desc = _TARGET_DESC[CONF.instruction_set]()
+    tracer_cls = _TRACERS[obs_clause_name]
+    speculator_cls = _SPECULATORS_RISCV64[exec_clause_name]
+    interpreter_cls = interpreter.RISCV64ExtraInterpreter
+    model_ = uc_model.RISCV64UnicornModel(bases, target_desc, speculator_cls, tracer_cls,
+                                          interpreter_cls, enable_mismatch_check_mode)
     return model_
 
 
@@ -233,6 +266,17 @@ def get_model(bases: BaseAddrTuple, enable_mismatch_check_mode: bool = False) ->
 
         raise ConfigException("ERROR: unknown value of `model_backend` configuration option")
 
+    if CONF.instruction_set == "riscv64":
+        if CONF.model_backend == "unicorn":
+            return _get_riscv64_unicorn_model(bases, obs_clause_name, exec_clause_name,
+                                              enable_mismatch_check_mode)
+        if CONF.model_backend == "dynamorio":
+            raise ConfigException("ERROR: DynamoRIO backend is not supported for RISC-V")
+        if CONF.model_backend == "dummy":
+            return model.DummyModel(bases, enable_mismatch_check_mode)
+
+        raise ConfigException("ERROR: unknown value of `model_backend` configuration option")
+
     raise ConfigException("ERROR: unknown value of `instruction_set` configuration option")
 
 
@@ -242,16 +286,19 @@ def get_model(bases: BaseAddrTuple, enable_mismatch_check_mode: bool = False) ->
 _GENERATORS: Dict[str, Type[CodeGenerator]] = {
     "x86-64": x86_generator.X86Generator,
     "arm64": arm64_generator.ARM64Generator,
+    "riscv64": riscv64_generator.RISCV64Generator,
 }
 
 _ASM_PARSERS: Dict[str, Type[AsmParser]] = {
     'x86-64': x86_asm_parser.X86AsmParser,
     'arm64': arm64_asm_parser.ARM64AsmParser,
+    'riscv64': riscv64_asm_parser.RISCV64AsmParser,
 }
 
 _ELF_PARSERS: Dict[str, Type[elf_parser.ELFParser]] = {
     'x86-64': elf_parser.ELFParser,
     'arm64': elf_parser.ELFParser,
+    'riscv64': elf_parser.ELFParser,
 }
 
 
@@ -337,11 +384,12 @@ def get_minimizer(fuzzer_: fuzzer.Fuzzer, instruction_set: InstructionSet) -> Mi
 # ==================================================================================================
 # Spec Downloader Construction
 # ==================================================================================================
-Downloader = Union[x86_get_spec.Downloader, arm64_get_spec.Downloader]
+Downloader = Union[x86_get_spec.Downloader, arm64_get_spec.Downloader, riscv64_get_spec.Downloader]
 
 _SPEC_DOWNLOADERS: Dict[str, Type[Downloader]] = {
     'x86-64': x86_get_spec.Downloader,
     'arm64': arm64_get_spec.Downloader,
+    'riscv64': riscv64_get_spec.Downloader,
 }
 
 

@@ -14,6 +14,7 @@ import yaml
 
 from .arch.x86 import config as x86_config
 from .arch.arm64 import config as arm64_config
+from .arch.riscv64 import config as riscv64_config
 
 # ==================================================================================================
 # Custom Types
@@ -40,7 +41,7 @@ ActorConfKey = Literal["name", "mode", "privilege_level", "observer", "data_prop
 
 ActorsConf = Dict[str, ActorConf]
 
-Architecture = Literal["x86-64", "arm64"]
+Architecture = Literal["x86-64", "arm64", "riscv64"]
 
 
 # ==================================================================================================
@@ -115,6 +116,8 @@ def _get_architecture() -> Architecture:
                 return 'x86-64'
             if 'CPU implementer' in line:
                 return 'arm64'
+            if 'rv64' in line:
+                return 'riscv64'
         return 'x86-64'
 
 
@@ -127,6 +130,8 @@ def _get_cpu_vendor() -> str:
                 return 'x86-64-intel'
             if 'CPU implementer' in line:
                 return 'arm64'
+            if 'rv64' in line:
+                return 'riscv64'
         return 'x86-64-intel'
 
 
@@ -309,7 +314,7 @@ class Conf:
     _option_values: Dict[str, List[str]] = {
         "fuzzer": ["basic", "architectural", "archdiff"],
         "generator": ["random"],
-        "instruction_set": ["x86-64", "arm64"],
+        "instruction_set": ["x86-64", "arm64", "riscv64"],
         "data_generator": ["random"],
         "model_backend": ["dummy", "unicorn", "dynamorio"],
         "contract_execution_clause": [
@@ -323,7 +328,7 @@ class Conf:
             "none", "l1d", "pc", "memory", "ct", "loads+stores+pc", "ct-nonspecstore", "ctr",
             "arch", "tct", "tcto", "ct-ni"
         ],
-        "executor": ["x86-64-intel", "x86-64-amd", "arm64"],
+        "executor": ["x86-64-intel", "x86-64-amd", "arm64", "riscv64"],
         'executor_mode': [
             'P+P',
             'F+R',
@@ -496,6 +501,8 @@ class Conf:
             config = x86_config
         elif self.instruction_set == "arm64":
             config = arm64_config
+        elif self.instruction_set == "riscv64":
+            config = riscv64_config
         else:
             raise ConfigException(f"Unknown architecture {self.instruction_set}")
 

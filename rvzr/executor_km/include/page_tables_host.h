@@ -36,4 +36,9 @@ void restore_faulty_page_host_permissions(void);
 int init_page_table_manager(void);
 void free_page_table_manager(void);
 
+#ifdef ARCH_RISCV64
+int riscv_set_memory_x(unsigned long addr, int numpages);
+int riscv_set_memory_nx(unsigned long addr, int numpages);
+#endif
+
 #endif // _PAGE_TABLE_H_

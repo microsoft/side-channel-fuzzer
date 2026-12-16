@@ -78,11 +78,11 @@ typedef struct {
 
 extern eptp_t *ept_ptr;
 
-#elif defined(ARCH_ARM)
+#elif defined(ARCH_ARM) || defined(ARCH_RISCV64)
 
 // nothing here yet
 
-#endif // ARCH_ARM
+#endif // ARCH_ARM || ARCH_RISCV64
 
 // =================================================================================================
 // Public interfaces

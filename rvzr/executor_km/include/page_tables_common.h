@@ -310,6 +310,39 @@ static inline void set_user_bit(l3_descr_t *pte)
 
 typedef l3_descr_t pte_t_;
 
+// =================================================================================================
+// RISC-V 64-bit (Sv39 / Sv48 / Sv57)
+// =================================================================================================
+#elif defined(ARCH_RISCV64)
+
+#define MODIFIABLE_PTE_BITS                                                                        \
+    (_PAGE_PRESENT | _PAGE_WRITE | _PAGE_EXEC | _PAGE_USER | _PAGE_ACCESSED | _PAGE_DIRTY |        \
+     BIT_(54))
+
+typedef struct {
+    uint64_t valid : 1;
+    uint64_t read : 1;
+    uint64_t write : 1;
+    uint64_t exec : 1;
+    uint64_t user : 1;
+    uint64_t global : 1;
+    uint64_t accessed : 1;
+    uint64_t dirty : 1;
+    uint64_t rsw : 2;
+    uint64_t ppn : 44;
+    uint64_t reserved_54_60 : 7;
+    uint64_t pbmt : 2;
+    uint64_t napot : 1;
+} __attribute__((packed)) sv_pte_t;
+
+static inline void set_user_bit(sv_pte_t *pte)
+{
+    pte->user = 1;
+    pte->global = 0;
+}
+
+typedef sv_pte_t pte_t_;
+
 #endif // ARCH_X86_64
 
 #endif // _PAGE_TABLES_COMMON_H_

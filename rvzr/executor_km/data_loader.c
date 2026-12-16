@@ -64,6 +64,9 @@ int load_sandbox_data(int input_id)
         reg_dest[6] = (reg_src[6] & 2263) | 2;
 #elif defined(ARCH_ARM)
         reg_dest[6] = (reg_src[6] << 28);
+#elif defined(ARCH_RISCV64)
+        // RISC-V has no integer flags register; slot 6 is unused
+        reg_dest[6] = 0;
 #endif
 
         // Note: RSP and RBP are do not take a value from the input,

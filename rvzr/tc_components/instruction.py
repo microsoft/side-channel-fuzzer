@@ -108,6 +108,12 @@ class MemoryOp(Operand):
         """
         addr = self.value.strip()
 
+        # Handle RISC-V offset(reg) addressing mode (e.g., "0(a1)", "-8(s0)")
+        if "(" in addr and ")" in addr:
+            inner = addr[addr.index("(") + 1:addr.index(")")].strip()
+            if inner:
+                return RegisterOp(inner.lower(), 64, True, False)
+
         # Split by + and - to find base register
         tokens = [t.strip() for t in addr.replace('-', '+').split('+')]
 

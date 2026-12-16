@@ -21,6 +21,11 @@
 #include <asm/special_insns.h> // read_cr3_pa()
 #elif defined(ARCH_ARM)
 #include <asm/pgtable-hwdef.h> // PUD_TYPE_TABLE, PMD_TYPE_TABLE
+#elif defined(ARCH_RISCV64)
+#include <asm/cacheflush.h>    // flush_icache_all()
+#include <asm/csr.h>           // csr_read(CSR_SATP), SATP_PPN
+#include <asm/pgtable.h>       // _PAGE_LEAF, _PAGE_EXEC
+#include <linux/smp.h>         // on_each_cpu()
 #endif
 
 #if defined(ARCH_X86_64)
@@ -29,6 +34,9 @@
 #elif defined(ARCH_ARM)
 #define IS_PUD_LEAF(pud) ((pud_val(pud) & PUD_TYPE_MASK) != PUD_TYPE_TABLE)
 #define IS_PMD_LEAF(pmd) ((pmd_val(pmd) & PMD_TYPE_MASK) != PMD_TYPE_TABLE)
+#elif defined(ARCH_RISCV64)
+#define IS_PUD_LEAF(pud) ((pud_val(pud) & _PAGE_LEAF) != 0)
+#define IS_PMD_LEAF(pmd) ((pmd_val(pmd) & _PAGE_LEAF) != 0)
 #endif
 
 sandbox_pteps_t *sandbox_pteps;
@@ -107,6 +115,10 @@ static inline int init_kernel_pgd_base(void) { return 0; }
 
 static inline pgd_t *get_kernel_pgd_base(void) { return (pgd_t *)__va(read_cr3_pa()); }
 
+#elif defined(ARCH_RISCV64)
+// On RISC-V (Sv39/Sv48/Sv57), get_pte() reads the active `satp` CSR directly on each walk.
+static inline int init_kernel_pgd_base(void) { return 0; }
+
 #else
 #error "Unsupported architecture: cannot determine kernel pgd base"
 #endif
@@ -126,15 +138,55 @@ static inline pgd_t *get_kernel_pgd_base(void) { return (pgd_t *)__va(read_cr3_p
 ///         malformed entry.
 pte_t *get_pte(uint64_t hva)
 {
-    pgd_t *pgd_base;
-
-    // Make sure we are in vmalloc area
+    // Make sure we are in vmalloc or kmalloc area
     if (!is_vmalloc_addr((void *)hva) && !virt_addr_valid((void *)hva)) {
         PRINT_ERR("get_pte: address not in vmalloc or kmalloc area");
         return NULL;
     }
 
-    pgd_base = get_kernel_pgd_base();
+#if defined(ARCH_RISCV64)
+    // Direct hardware page-table walk per RISC-V Privileged Spec (Sv39/Sv48/Sv57).
+    // Avoids calling non-exported p4d_offset/pud_offset helpers on dynamic-paging kernels.
+    unsigned long satp = csr_read(CSR_SATP);
+    unsigned long mode = (satp >> 60) & 0xfUL;
+    int levels;
+    if (mode == 8UL) {        // Sv39
+        levels = 3;
+    } else if (mode == 9UL) { // Sv48
+        levels = 4;
+    } else if (mode == 10UL) { // Sv57
+        levels = 5;
+    } else {
+        PRINT_ERR("get_pte: unsupported satp mode %lu\n", mode);
+        return NULL;
+    }
+
+    phys_addr_t table_pa = (phys_addr_t)(satp & SATP_PPN) << PAGE_SHIFT;
+    for (int level = levels - 1; level >= 0; level--) {
+        uint64_t *table = (uint64_t *)phys_to_virt(table_pa);
+        unsigned int vpn = (hva >> (PAGE_SHIFT + level * 9)) & 0x1ffULL;
+        uint64_t entry = READ_ONCE(table[vpn]);
+
+        if (!(entry & _PAGE_PRESENT)) {
+            PRINT_ERR("get_pte: non-present entry at level %d\n", level);
+            return NULL;
+        }
+        if (level == 0) {
+            if (!(entry & _PAGE_LEAF)) {
+                PRINT_ERR("get_pte: level 0 entry is not a leaf\n");
+                return NULL;
+            }
+            return (pte_t *)&table[vpn];
+        }
+        if (entry & _PAGE_LEAF) {
+            PRINT_ERR("get_pte: hugepage leaf at level %d\n", level);
+            return NULL;
+        }
+        table_pa = (phys_addr_t)((entry & _PAGE_PFN_MASK) >> _PAGE_PFN_SHIFT) << PAGE_SHIFT;
+    }
+    return NULL;
+#else
+    pgd_t *pgd_base = get_kernel_pgd_base();
     if (!pgd_base) {
         PRINT_ERR("get_pte: kernel pgd base not initialized");
         return NULL;
@@ -197,11 +249,14 @@ pte_t *get_pte(uint64_t hva)
     ASSERT_ENULL(pte_present(*pte), "get_pte");
 
     return pte;
+#endif
 }
 
 // =================================================================================================
 // Manipulation of Host Page Tables
 // =================================================================================================
+static int allocated_n_actors = 1;
+
 /// @brief Cache the PTE pointers for all sandbox pages.
 /// @param void
 /// @return 0 on success, -1 on failure
@@ -210,16 +265,24 @@ int cache_host_pteps(void)
     ASSERT(sandbox_pteps != NULL, "cache_host_pteps");
     ASSERT(sandbox != NULL, "cache_host_pteps");
 
-    static int old_n_actors = 1;
-    if (n_actors > old_n_actors) {
+    if (n_actors > allocated_n_actors) {
         SAFE_FREE(sandbox_pteps->data_pteps);
         SAFE_FREE(sandbox_pteps->code_pteps);
         sandbox_pteps->data_pteps =
             CHECKED_ZALLOC(N_DATA_PAGES_PER_ACTOR * n_actors * sizeof(pte_t_ *));
         sandbox_pteps->code_pteps =
             CHECKED_ZALLOC(N_CODE_PAGES_PER_ACTOR * n_actors * sizeof(pte_t_ *));
+
+        SAFE_FREE(orig_ptes->data_ptes);
+        SAFE_FREE(orig_ptes->code_ptes);
+        orig_ptes->data_ptes = CHECKED_ZALLOC(N_DATA_PAGES_PER_ACTOR * n_actors * sizeof(pte_t_));
+        orig_ptes->code_ptes = CHECKED_ZALLOC(N_CODE_PAGES_PER_ACTOR * n_actors * sizeof(pte_t_));
+
+        SAFE_FREE(faulty_ptes);
+        faulty_ptes = CHECKED_ZALLOC(sizeof(pte_t_) * n_actors);
+
+        allocated_n_actors = n_actors;
     }
-    old_n_actors = n_actors;
 
     // cache the PTE pointers for the util pages
     for (int i = 0; i < N_UTIL_PAGES; i++) {
@@ -257,18 +320,7 @@ int store_orig_host_permissions(void)
     ASSERT(sandbox_pteps->util_pteps[0] != NULL, "store_orig_host_permissions");
     ASSERT(sandbox_pteps->data_pteps[0] != NULL, "store_orig_host_permissions");
     ASSERT(sandbox_pteps->code_pteps[0] != NULL, "store_orig_host_permissions");
-
-    static int old_n_actors = 1;
-    if (n_actors > old_n_actors) {
-        SAFE_FREE(orig_ptes->data_ptes);
-        SAFE_FREE(orig_ptes->code_ptes);
-        orig_ptes->data_ptes = CHECKED_ZALLOC(N_DATA_PAGES_PER_ACTOR * n_actors * sizeof(pte_t_));
-        orig_ptes->code_ptes = CHECKED_ZALLOC(N_CODE_PAGES_PER_ACTOR * n_actors * sizeof(pte_t_));
-
-        SAFE_FREE(faulty_ptes);
-        faulty_ptes = CHECKED_ZALLOC(sizeof(pte_t_) * n_actors);
-    }
-    old_n_actors = n_actors;
+    ASSERT(n_actors <= allocated_n_actors, "store_orig_host_permissions");
 
     // save the original PTEs for the util pages
     for (int i = 0; i < N_UTIL_PAGES; i++) {
@@ -349,11 +401,14 @@ int set_user_pages(void)
     ASSERT(sandbox_pteps->data_pteps[0] != NULL, "restore_orig_host_permissions");
     ASSERT(sandbox_pteps->code_pteps[0] != NULL, "restore_orig_host_permissions");
 
+#ifndef ARCH_RISCV64
     // enable user access to util pages so that the actors can store measurement results
+    // (On RISC-V S-mode with sstatus.SUM=0, util pages must remain U=0 so epilogue/P+P work.)
     for (int i = 0; i < N_UTIL_PAGES; i++) {
         set_user_bit(sandbox_pteps->util_pteps[i]);
         native_page_invalidate((uint64_t)sandbox->util + i * PAGE_SIZE);
     }
+#endif
 
     // enable user access to code and data pages of the sandbox that belong to user actors
     for (int actor_id = 0; actor_id < n_actors; actor_id++) {
@@ -483,3 +538,43 @@ void free_page_table_manager(void)
 
     SAFE_FREE(faulty_ptes);
 }
+
+#ifdef ARCH_RISCV64
+static void rvzr_local_sfence_vma(void *info)
+{
+    asm volatile("sfence.vma" : : : "memory");
+}
+
+/// @brief Direct PTE-based implementation of set_memory_x for RISC-V kernels
+///        where set_memory_x is not exported and CONFIG_KPROBES may be disabled.
+int riscv_set_memory_x(unsigned long addr, int numpages)
+{
+    for (int i = 0; i < numpages; i++) {
+        uint64_t va = addr + (uint64_t)i * PAGE_SIZE;
+        pte_t *ptep = get_pte(va);
+        if (!ptep) {
+            PRINT_ERR("riscv_set_memory_x: get_pte failed for 0x%llx\n", va);
+            return -EFAULT;
+        }
+        set_pte(ptep, __pte(pte_val(*ptep) | _PAGE_EXEC));
+    }
+    on_each_cpu(rvzr_local_sfence_vma, NULL, 1);
+    flush_icache_all();
+    return 0;
+}
+
+int riscv_set_memory_nx(unsigned long addr, int numpages)
+{
+    for (int i = 0; i < numpages; i++) {
+        uint64_t va = addr + (uint64_t)i * PAGE_SIZE;
+        pte_t *ptep = get_pte(va);
+        if (!ptep) {
+            return -EFAULT;
+        }
+        set_pte(ptep, __pte(pte_val(*ptep) & ~((unsigned long)_PAGE_EXEC)));
+    }
+    on_each_cpu(rvzr_local_sfence_vma, NULL, 1);
+    flush_icache_all();
+    return 0;
+}
+#endif // ARCH_RISCV64

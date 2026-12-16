@@ -13,6 +13,8 @@
 #include "../x86/asm_snippets.h"
 #elif defined(ARCH_ARM)
 #include "../arm64/asm_snippets.h"
+#elif defined(ARCH_RISCV64)
+#include "../riscv64/asm_snippets.h"
 #endif
 
 #endif // _ASM_SNIPPETS_H_

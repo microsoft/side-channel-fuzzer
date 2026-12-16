@@ -157,6 +157,35 @@ class ARMExtraInterpreter(ExtraInterpreter):
         pass
 
 
+class RISCV64ExtraInterpreter(ExtraInterpreter):
+    """ ExtraInterpreter implementation for the riscv64 architecture """
+
+    def __init__(self, target_desc: TargetDesc, model: UnicornModel):
+        super().__init__(target_desc, model)
+        self._macro_interpreter = _RISCV64MacroInterpreter(model, target_desc)
+        self._fault_interpreter = _RISCV64FaultInterpreter(model, target_desc)
+
+    def load_test_case(self, test_case: TestCaseProgram) -> None:
+        self._macro_interpreter.load_test_case(test_case)
+        self._fault_interpreter.load_test_case(test_case)
+
+    def load_input(self, input_: InputData) -> None:
+        self._fault_interpreter.load_input(input_)
+
+    def interpret_mem_access(self, access: int, address: int, size: int, value: int) -> None:
+        super().interpret_mem_access(access, address, size, value)
+        self._fault_interpreter.emulate_crossing_fault(access, address, size)
+
+    def _interpret_macro(self, macro: Instruction, pc: int) -> None:
+        self._macro_interpreter.interpret(macro, pc)
+
+    def _emulate_vm_execution(self, address: int) -> None:
+        pass
+
+    def _emulate_userspace_execution(self, address: int) -> None:
+        pass
+
+
 # ==================================================================================================
 # Private: Macro Interpretation
 # ==================================================================================================
@@ -444,6 +473,67 @@ class _ARM64MacroInterpreter(_MacroInterpreterCommon):
         })
 
 
+class _RISCV64MacroInterpreter(_MacroInterpreterCommon):
+    """ Implements the interpretation of RISC-V 64-bit specific macros """
+    _u2k_target: int
+
+    def __init__(self, model: UnicornModel, target_desc: TargetDesc):
+        super().__init__(model, target_desc)
+        self._u2k_target = 0
+        self._macro_callbacks.update({
+            "fault_handler": lambda *_: None,
+            "set_k2u_target": self._macro_set_k2u_target,
+            "switch_k2u": self._macro_switch_k2u,
+            "landing_k2u": self._macro_landing_k2u,
+            "set_u2k_target": self._macro_set_u2k_target,
+            "switch_u2k": self._macro_switch_u2k,
+            "landing_u2k": self._macro_landing_u2k,
+        })
+
+    def load_test_case(self, test_case: TestCaseProgram) -> None:
+        super().load_test_case(test_case)
+        self._u2k_target = self._model.state.exit_addr
+
+    def _macro_set_k2u_target(self, section_id: int, function_id: int, _: int, __: int) -> None:
+        section_addr = self._model.layout.get_code_addr(CodeArea.MAIN, section_id)
+        function_symbol = self._find_function_by_id(function_id)
+        self._curr_targets["k2u"] = section_addr + function_symbol.offset
+
+    def _macro_switch_k2u(self, section_id: int, _: int, __: int, ___: int) -> None:
+        model = self._model
+        layout = model.layout
+        model.emulator.reg_write(self._uc_target_desc.pc_register, self._curr_targets["k2u"])
+        new_base = layout.get_data_addr(DataArea.MAIN, section_id)
+        new_sp = layout.get_data_addr(DataArea.RSP_INIT, section_id)
+        model.emulator.reg_write(self._uc_target_desc.actor_base_register, new_base)
+        model.emulator.reg_write(self._uc_target_desc.sp_register, new_sp)
+        model.state.current_actor = self._sid_to_actor[section_id]
+
+    def _macro_set_u2k_target(self, section_id: int, function_id: int, _: int, __: int) -> None:
+        if self._model.state.current_actor.privilege_level != ActorPL.KERNEL:
+            self._model.do_soft_fault(UC_ERR_EXCEPTION)
+            return
+        section_addr = self._model.layout.get_code_addr(CodeArea.MAIN, section_id)
+        function_symbol = self._find_function_by_id(function_id)
+        self._u2k_target = section_addr + function_symbol.offset
+
+    def _macro_switch_u2k(self, section_id: int, _: int, __: int, ___: int) -> None:
+        model = self._model
+        layout = model.layout
+        model.emulator.reg_write(self._uc_target_desc.pc_register, self._u2k_target)
+        new_base = layout.get_data_addr(DataArea.MAIN, section_id)
+        new_sp = layout.get_data_addr(DataArea.RSP_INIT, section_id)
+        model.emulator.reg_write(self._uc_target_desc.actor_base_register, new_base)
+        model.emulator.reg_write(self._uc_target_desc.sp_register, new_sp)
+        model.state.current_actor = self._sid_to_actor[section_id]
+
+    def _macro_landing_k2u(self, _: int, __: int, ___: int, ____: int) -> None:
+        pass
+
+    def _macro_landing_u2k(self, _: int, __: int, ___: int, ____: int) -> None:
+        pass
+
+
 # ==================================================================================================
 # Private: VM mode and Userspace Emulation
 # ==================================================================================================
@@ -723,6 +813,79 @@ class _ARM64FaultInterpreter(_FaultInterpreterCommon):
             return
 
         # Emulate a fault if the faulty area is non-readable/non-writable
+        if not self._faulty_page_readable[actor_id]:
+            self._model.do_soft_fault(UC_ERR_READ_PROT)
+            return
+        if access == UC_MEM_WRITE and not self._faulty_page_writable[actor_id]:
+            self._model.do_soft_fault(UC_ERR_WRITE_PROT)
+            return
+
+
+class _RISCV64FaultInterpreter(_FaultInterpreterCommon):
+    """ Implements page fault handling and permission checking for RISC-V 64-bit """
+
+    def load_test_case(self, test_case: TestCaseProgram) -> None:
+        super().load_test_case(test_case)
+        # In RISC-V S-mode (sstatus.SUM=0), supervisor accesses to U=1 pages raise a page fault.
+        # Enforce via mem_protect(UC_PROT_NONE) so Unicorn aborts before modifying destination regs.
+        assert self._model.state.page_permissions is not None
+        for actor in test_case.get_actors(sorted_=True):
+            aid = actor.get_id()
+            if actor.privilege_level == ActorPL.KERNEL and self._faulty_page_user_accessible[aid]:
+                self._faulty_page_readable[aid] = False
+                self._faulty_page_writable[aid] = False
+                self._model.state.page_permissions[aid] = (False, False)
+            elif actor.privilege_level == ActorPL.USER and not self._faulty_page_user_accessible[aid]:
+                self._faulty_page_readable[aid] = False
+                self._faulty_page_writable[aid] = False
+                self._model.state.page_permissions[aid] = (False, False)
+
+    def _page_is_readable(self, pet: PTEMask) -> bool:
+        pte_desc = self._target_desc.pte_bits
+        if (pet & (1 << pte_desc["present"][0])) == 0:
+            return False
+        if (pet & (1 << pte_desc["accessed"][0])) == 0:
+            return False
+        if (pet & (1 << pte_desc["reserved_bit"][0])) != 0:
+            return False
+        return True
+
+    def _page_is_writable(self, pet: PTEMask) -> bool:
+        pte_desc = self._target_desc.pte_bits
+        if (pet & (1 << pte_desc["writable"][0])) == 0:
+            return False
+        if (pet & (1 << pte_desc["dirty"][0])) == 0:
+            return False
+        return True
+
+    def _page_is_user_accessible(self, pet: PTEMask) -> bool:
+        pte_desc = self._target_desc.pte_bits
+        return (pet & (1 << pte_desc["user"][0])) != 0
+
+    def _extended_page_is_readable(self, epet: PTEMask) -> bool:
+        return True
+
+    def _extended_page_is_writable(self, epet: PTEMask) -> bool:
+        return True
+
+    def emulate_crossing_fault(self, access: int, address: int, size: int) -> None:
+        """
+        Workaround: Unicorn does not trigger a fault if the memory access crosses a page
+        boundary and the first page is accessible but the second is not
+        """
+        if address % 0x1000 + size < 0x1000:
+            return
+
+        layout = self._model.layout
+        access_end = address + size - 1
+        actor_id = layout.data_addr_to_actor_id(address)
+        if actor_id == -1:
+            return
+        faulty_base = layout.get_data_addr(DataArea.FAULTY, actor_id)
+        faulty_end = faulty_base + layout.data_area_size(DataArea.FAULTY)
+        if access_end < faulty_base or access_end >= faulty_end:
+            return
+
         if not self._faulty_page_readable[actor_id]:
             self._model.do_soft_fault(UC_ERR_READ_PROT)
             return

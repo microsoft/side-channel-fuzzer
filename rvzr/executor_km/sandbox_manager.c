@@ -161,6 +161,9 @@ void reset_code_area(void)
 #elif defined(ARCH_ARM)
     for (int i = 0; i < n_actors * sizeof(actor_code_t) / 4; i += 1)
         ((uint32_t *)code)[i] = 0xd503201f;
+#elif defined(ARCH_RISCV64)
+    for (int i = 0; i < n_actors * sizeof(actor_code_t) / 4; i += 1)
+        ((uint32_t *)code)[i] = 0x00000013; // addi x0, x0, 0 (nop)
 #endif
 
     // initialize the main section with a single ret instruction
@@ -168,6 +171,8 @@ void reset_code_area(void)
     ((uint8_t *)code)[0] = '\xC3';
 #elif defined(ARCH_ARM)
     ((uint32_t *)code)[0] = 0xd65f03c0;
+#elif defined(ARCH_RISCV64)
+    ((uint32_t *)code)[0] = 0x00008067; // jalr x0, 0(ra) (ret)
 #endif
 }
 

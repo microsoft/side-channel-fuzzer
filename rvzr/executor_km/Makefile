@@ -9,25 +9,37 @@ ifneq ($(shell grep "Intel" /proc/cpuinfo),)
 VENDOR_ID = 1
 else ifneq ($(shell grep "AMD" /proc/cpuinfo),)
 VENDOR_ID = 2
-else ifneq ($(shell lscpu | grep "aarch64"),)
+else ifneq ($(shell uname -m | grep "aarch64"),)
 VENDOR_ID = 3
+else ifneq ($(shell uname -m | grep "riscv64"),)
+VENDOR_ID = 4
 else
 $(error "Unknown CPU vendor")
 endif
 
 # Physical address width
 PHYSICAL_WIDTH = $(shell grep -m1 "bits physical," /proc/cpuinfo | awk '{print $$4}')
+ifeq ($(PHYSICAL_WIDTH),)
+PHYSICAL_WIDTH = 56
+endif
 
-# Cache configuration
-ifeq ($(shell ls /sys/devices/system/cpu/cpu0/cache/index0/ways_of_associativity 2>/dev/null),)
+# Cache configuration (find L1 Data cache index; falls back to index0)
+L1D_CACHE_DIR := $(shell for d in /sys/devices/system/cpu/cpu0/cache/index*; do \
+	if [ -f "$$d/level" ] && [ "$$(cat $$d/level 2>/dev/null)" = "1" ] && [ "$$(cat $$d/type 2>/dev/null)" = "Data" ]; then \
+		echo "$$d"; break; \
+	fi; done)
+ifeq ($(L1D_CACHE_DIR),)
+L1D_CACHE_DIR := /sys/devices/system/cpu/cpu0/cache/index0
+endif
+ifeq ($(shell ls $(L1D_CACHE_DIR)/ways_of_associativity 2>/dev/null),)
 $(error "Cache info not found")
 endif
-L1D_ASSOCIATIVITY=$(shell cat /sys/devices/system/cpu/cpu0/cache/index0/ways_of_associativity)
-L1D_SIZE_KB=$(shell cat /sys/devices/system/cpu/cpu0/cache/index0/size | sed 's/[^0-9]*//g')
+L1D_ASSOCIATIVITY=$(shell cat $(L1D_CACHE_DIR)/ways_of_associativity)
+L1D_SIZE_KB=$(shell cat $(L1D_CACHE_DIR)/size | sed 's/[^0-9]*//g')
 
 # Check if VMBUILD is required
 ifndef VMBUILD
-sys_vendor = $(shell cat /sys/devices/virtual/dmi/id/sys_vendor)
+sys_vendor = $(shell cat /sys/devices/virtual/dmi/id/sys_vendor 2>/dev/null)
 is_vm_vendor = 'no'
 ifeq ($(sys_vendor), QEMU)
 is_vm_vendor = 'yes'
@@ -49,6 +61,9 @@ ASM_X86 = x86/fault_handlers.S
 SRC_ARM64 = arm64/fault_handler.c arm64/perf_counters.c arm64/special_registers.c \
 	arm64/page_tables_guest.c arm64/macros.c
 ASM_ARM64 = arm64/exception.S
+SRC_RISCV64 = riscv64/fault_handler.c riscv64/perf_counters.c riscv64/special_registers.c \
+	riscv64/page_tables_guest.c riscv64/macros.c
+ASM_RISCV64 = riscv64/exception.S
 
 ifeq ($(VENDOR_ID), 1)
 SRC_ += $(SRC_X86)
@@ -59,6 +74,9 @@ ASM_ += $(ASM_X86)
 else ifeq ($(VENDOR_ID), 3)
 SRC_ += $(SRC_ARM64)
 ASM_ += $(ASM_ARM64)
+else ifeq ($(VENDOR_ID), 4)
+SRC_ += $(SRC_RISCV64)
+ASM_ += $(ASM_RISCV64)
 endif
 
 obj-m += $(NAME).o
@@ -110,6 +128,11 @@ OBJECT_FILES_NON_STANDARD := y
 # File-specific flags
 CFLAGS_code_loader.o := -Wno-attribute-warning # workaround for __write_overflow_field warning
 
+# Fall back to plain gcc if the kernel was built with ccache but ccache is not installed
+ifeq ($(shell which ccache 2>/dev/null),)
+KBUILD_CC_OVERRIDE = CC=gcc
+endif
+
 # ==================================================================================================
 # build targets
 # ==================================================================================================
@@ -119,7 +142,7 @@ ifeq ($(is_vm_vendor), 'yes')
 	$(error ERROR: VM or WSL environment detected; use `make VMBUILD=1`)
 endif
 endif
-	make -C $(KDIR) M=$(PWD) -j modules 2>&1 | grep -vE $(GREP_FILTER)
+	make -C $(KDIR) M=$(PWD) $(KBUILD_CC_OVERRIDE) -j modules 2>&1 | grep -vE $(GREP_FILTER)
 
 clean:
 	make -C $(KDIR) M=$(PWD) clean

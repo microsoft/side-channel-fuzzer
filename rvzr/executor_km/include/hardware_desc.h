@@ -13,16 +13,18 @@
 #define VENDOR_ID 0
 #endif
 
-#if VENDOR_ID != 1 && VENDOR_ID != 2 && VENDOR_ID != 3
+#if VENDOR_ID != 1 && VENDOR_ID != 2 && VENDOR_ID != 3 && VENDOR_ID != 4
 #error "Unsupported/corrupted VENDOR_ID"
 #endif
 
 #define VENDOR_INTEL_ 1
 #define VENDOR_AMD_   2
 #define VENDOR_ARM_   3
+#define VENDOR_RISCV_ 4
 #undef VENDOR_INTEL
 #undef VENDOR_AMD
 #undef VENDOR_ARM
+#undef VENDOR_RISCV
 
 #if VENDOR_ID == VENDOR_INTEL_
 #define ARCH_X86_64
@@ -30,6 +32,8 @@
 #define ARCH_X86_64
 #elif VENDOR_ID == VENDOR_ARM_
 #define ARCH_ARM
+#elif VENDOR_ID == VENDOR_RISCV_
+#define ARCH_RISCV64
 #endif
 
 // =================================================================================================
@@ -45,6 +49,12 @@ typedef struct {
     int architecture;
     int part;
     int revision;
+} cpuinfo_t;
+#elif defined(ARCH_RISCV64)
+typedef struct {
+    unsigned long mvendorid;
+    unsigned long marchid;
+    unsigned long mimpid;
 } cpuinfo_t;
 #endif
 #endif // __ASSEMBLER__

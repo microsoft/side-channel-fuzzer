@@ -1,0 +1,14 @@
+data_generator_seed: 1234567
+program_generator_seed: 1234567
+
+# Acceptance tests do not require a large sample size
+executor_sample_sizes:
+  - 10
+
+# F+R (cbo.flush + reload) is deterministic across both PLRU and
+# random-replacement RISC-V L1D caches
+executor_mode: F+R
+
+# No logging
+logging_modes:
+  -

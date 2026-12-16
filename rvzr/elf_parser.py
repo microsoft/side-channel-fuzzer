@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 """
 from __future__ import annotations
 
+import platform
 import re
 from typing import TYPE_CHECKING, Dict, List, Tuple, TypedDict, NamedTuple, Final
 from subprocess import run
@@ -142,9 +143,14 @@ class _ObjdumpSectionDesc(NamedTuple):
 class _ObjdumpOutputParser:
 
     def __init__(self) -> None:
+        self._objdump_bin = "objdump"
         self._objdump_flags = "--no-show-raw-insn -D -M intel -m i386:x86-64"
         if CONF.instruction_set == "arm64":
             self._objdump_flags = "--no-show-raw-insn -D -m aarch64"
+        elif CONF.instruction_set == "riscv64":
+            if platform.machine() != "riscv64":
+                self._objdump_bin = "riscv64-linux-gnu-objdump"
+            self._objdump_flags = "--no-show-raw-insn -D -m riscv:rv64"
 
     def parse(self, obj_file: str) -> _InstrAddrMap:
         """
@@ -154,7 +160,7 @@ class _ObjdumpOutputParser:
         """
         # Get raw objdump output
         dump = run(
-            f"objdump {self._objdump_flags} {obj_file} "
+            f"{self._objdump_bin} {self._objdump_flags} {obj_file} "
             "| awk '/ [0-9a-f]+:/{print $1} /section/{print $0}'",
             shell=True,
             check=True,
@@ -173,6 +179,8 @@ class _ObjdumpOutputParser:
             # Enter a new section
             if "section" in line:
                 section_desc = self._parse_section_header(line)
+                if section_desc.skip:
+                    continue
                 assert section_desc.name not in instruction_addresses
                 instruction_addresses[section_desc.name] = []
                 continue
@@ -188,7 +196,7 @@ class _ObjdumpOutputParser:
         return instruction_addresses
 
     def _parse_section_header(self, line: str) -> _ObjdumpSectionDesc:
-        if ".note.gnu" in line:
+        if ".note.gnu" in line or ".riscv.attributes" in line:
             return _ObjdumpSectionDesc("", True)
         if ".data." not in line:
             return _ObjdumpSectionDesc("", False)
@@ -219,7 +227,7 @@ class ELFParser:
 
     def __init__(self, target_desc: TargetDesc) -> None:
         self._target_desc = target_desc
-        self._instruction_per_macro = 3 if CONF.instruction_set == 'arm64' else 1
+        self._instruction_per_macro = 3 if CONF.instruction_set in ('arm64', 'riscv64') else 1
 
     # ----------------------------------------------------------------------------------------------
     # Public Methods

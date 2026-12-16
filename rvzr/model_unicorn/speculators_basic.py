@@ -10,6 +10,10 @@ from unicorn import UC_MEM_WRITE
 
 import unicorn.x86_const as ucc  # type: ignore # no type hints for this library
 import unicorn.arm64_const as aucc  # type: ignore # no type hints for this library
+try:
+    import unicorn.riscv_const as rvu  # type: ignore # Unicorn 2.x only
+except ImportError:
+    rvu = None  # type: ignore
 
 from .speculator_abc import UnicornSpeculator
 from ..config import CONF
@@ -338,6 +342,118 @@ class ARM64CondSpeculator(UnicornSpeculator):
         if n & sign_bit:
             return n - 2 * sign_bit
         return n
+
+
+class RISCV64CondSpeculator(UnicornSpeculator):
+    """
+    Speculator for conditional branch mispredictions on RISC-V 64-bit.
+    Forces all conditional branches (B-type and compressed C.BEQZ/C.BNEZ)
+    to speculatively take the opposite branch target.
+    """
+
+    def __init__(self, target_desc: TargetDesc, model: UnicornModel,
+                 taint_tracker: UnicornTaintTracker) -> None:
+        super().__init__(target_desc, model, taint_tracker)
+        assert CONF.instruction_set == "riscv64"
+        if rvu is None:
+            raise RuntimeError("RISC-V speculator requires Unicorn >= 2.0")
+        self._xregs = [
+            rvu.UC_RISCV_REG_X0, rvu.UC_RISCV_REG_X1, rvu.UC_RISCV_REG_X2, rvu.UC_RISCV_REG_X3,
+            rvu.UC_RISCV_REG_X4, rvu.UC_RISCV_REG_X5, rvu.UC_RISCV_REG_X6, rvu.UC_RISCV_REG_X7,
+            rvu.UC_RISCV_REG_X8, rvu.UC_RISCV_REG_X9, rvu.UC_RISCV_REG_X10, rvu.UC_RISCV_REG_X11,
+            rvu.UC_RISCV_REG_X12, rvu.UC_RISCV_REG_X13, rvu.UC_RISCV_REG_X14, rvu.UC_RISCV_REG_X15,
+            rvu.UC_RISCV_REG_X16, rvu.UC_RISCV_REG_X17, rvu.UC_RISCV_REG_X18, rvu.UC_RISCV_REG_X19,
+            rvu.UC_RISCV_REG_X20, rvu.UC_RISCV_REG_X21, rvu.UC_RISCV_REG_X22, rvu.UC_RISCV_REG_X23,
+            rvu.UC_RISCV_REG_X24, rvu.UC_RISCV_REG_X25, rvu.UC_RISCV_REG_X26, rvu.UC_RISCV_REG_X27,
+            rvu.UC_RISCV_REG_X28, rvu.UC_RISCV_REG_X29, rvu.UC_RISCV_REG_X30, rvu.UC_RISCV_REG_X31,
+        ]
+
+    def _speculate_instruction(self, address: int, size: int) -> None:
+        if self._max_nesting_reached():
+            return
+
+        code: bytearray = self._emulator.mem_read(address, size)
+        is_branch, target_offset, will_jump = self.decode(code)
+        if not is_branch:
+            return
+
+        # In RISC-V, branch offset is relative to the branch instruction's PC (address)
+        taken_addr = address + target_offset
+        fallthrough_addr = address + size
+
+        next_instr = taken_addr if will_jump else fallthrough_addr
+        self._checkpoint(next_instr)
+
+        # Simulate misprediction (go to the opposite path)
+        mispred_addr = fallthrough_addr if will_jump else taken_addr
+        self._emulator.reg_write(self._uc_target_desc.pc_register, mispred_addr)
+
+    def _read_xreg(self, idx: int) -> int:
+        if idx == 0:
+            return 0
+        val: int = self._emulator.reg_read(self._xregs[idx])  # type: ignore
+        return val & 0xFFFFFFFFFFFFFFFF
+
+    @staticmethod
+    def _to_signed64(val: int) -> int:
+        return val - (1 << 64) if val & (1 << 63) else val
+
+    def decode(self, code: bytearray) -> Tuple[bool, int, bool]:
+        """
+        Decode a RISC-V instruction and return (is_cond_branch, pc_relative_offset, will_jump).
+        """
+        if len(code) == 4:
+            insn = int.from_bytes(code, byteorder='little')
+            if (insn & 0x7f) != 0x63:  # B-type opcode = 0b1100011
+                return (False, 0, False)
+
+            funct3 = (insn >> 12) & 0x7
+            rs1 = (insn >> 15) & 0x1f
+            rs2 = (insn >> 20) & 0x1f
+            v1 = self._read_xreg(rs1)
+            v2 = self._read_xreg(rs2)
+
+            if funct3 == 0:    # BEQ
+                will_jump = v1 == v2
+            elif funct3 == 1:  # BNE
+                will_jump = v1 != v2
+            elif funct3 == 4:  # BLT
+                will_jump = self._to_signed64(v1) < self._to_signed64(v2)
+            elif funct3 == 5:  # BGE
+                will_jump = self._to_signed64(v1) >= self._to_signed64(v2)
+            elif funct3 == 6:  # BLTU
+                will_jump = v1 < v2
+            elif funct3 == 7:  # BGEU
+                will_jump = v1 >= v2
+            else:
+                return (False, 0, False)
+
+            imm = (((insn >> 31) & 0x1) << 12) \
+                | (((insn >> 7) & 0x1) << 11) \
+                | (((insn >> 25) & 0x3f) << 5) \
+                | (((insn >> 8) & 0xf) << 1)
+            if imm & (1 << 12):
+                imm -= 1 << 13
+            return (True, imm, will_jump)
+
+        if len(code) == 2:
+            insn = int.from_bytes(code, byteorder='little')
+            op = insn & 0x3
+            funct3 = (insn >> 13) & 0x7
+            if op == 1 and funct3 in (6, 7):  # C.BEQZ / C.BNEZ
+                rs1 = 8 + ((insn >> 7) & 0x7)
+                v1 = self._read_xreg(rs1)
+                will_jump = (v1 == 0) if funct3 == 6 else (v1 != 0)
+                imm = (((insn >> 12) & 0x1) << 8) \
+                    | (((insn >> 5) & 0x3) << 6) \
+                    | (((insn >> 2) & 0x1) << 5) \
+                    | (((insn >> 10) & 0x3) << 3) \
+                    | (((insn >> 3) & 0x3) << 1)
+                if imm & (1 << 8):
+                    imm -= 1 << 9
+                return (True, imm, will_jump)
+
+        return (False, 0, False)
 
 
 # ==================================================================================================

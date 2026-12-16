@@ -1,0 +1,10 @@
+file: !include common.yaml
+
+contract_observation_clause: ct
+contract_execution_clause:
+  - seq
+
+actors:
+  - actor_1:
+    - mode: "host"
+    - privilege_level: "kernel"

@@ -40,6 +40,8 @@ def write_nop(f, arch: str):
         f.write(b'\x0f\x1f\x84\x00\xff\x00\x00\x00')
     elif arch == 'arm64':
         f.write(b'\x1f\x20\x03\xd5\x1f\x20\x03\xd5\x1f\x20\x03\xd5')
+    elif arch == 'riscv64':
+        f.write(b'\x13\x00\x00\x00\x13\x00\x00\x00\x13\x00\x00\x00')
 
 
 def get_macro_placeholder_size(arch: str):
@@ -54,9 +56,14 @@ def main(asm_file: str, obj_file: str, arch: str):
 
     # compile the assembly file
     tmpbin = asm_file + '.o'
-    subprocess.run(['as', asm_file, '-o', tmpbin])
-    subprocess.run(['strip', '--remove-section=.note.gnu.property', tmpbin])
-    subprocess.run(['objcopy', tmpbin, '-O', 'binary', tmpbin])
+    if arch == 'riscv64':
+        subprocess.run(['as', '-march=rv64imafd_zicsr_zifencei', asm_file, '-o', tmpbin],
+                       check=True)
+        subprocess.run(['strip', '--remove-section=.riscv.attributes', tmpbin], check=True)
+    else:
+        subprocess.run(['as', asm_file, '-o', tmpbin], check=True)
+        subprocess.run(['strip', '--remove-section=.note.gnu.property', tmpbin], check=True)
+    subprocess.run(['objcopy', tmpbin, '-O', 'binary', tmpbin], check=True)
     main_size = os.path.getsize(tmpbin)
 
     # create the test case file
@@ -66,7 +73,8 @@ def main(asm_file: str, obj_file: str, arch: str):
         f.write((n_symbols).to_bytes(8, byteorder='little'))
 
         # write actor metadata
-        write_actor_metadata(f, (0, 0, 0, 0x8000000000000063, 0, 0))
+        data_perm = 0xC5 if arch == 'riscv64' else 0x8000000000000063
+        write_actor_metadata(f, (0, 0, 0, data_perm, 0, 0))
 
         # write the symbol table
         # - symbol 1: main
@@ -91,10 +99,10 @@ def main(asm_file: str, obj_file: str, arch: str):
 
 if __name__ == '__main__':
     if len(sys.argv) != 4:
-        print("Usage: %s <asm_file> <dest_file> <x86|arm64>" % sys.argv[0])
+        print("Usage: %s <asm_file> <dest_file> <x86|arm64|riscv64>" % sys.argv[0])
         sys.exit(1)
 
-    if sys.argv[3] not in ['x86', 'arm64']:
+    if sys.argv[3] not in ['x86', 'arm64', 'riscv64']:
         print("Invalid architecture: %s" % sys.argv[3])
         sys.exit(1)
 

@@ -1,0 +1,10 @@
+file: !include common.yaml
+
+contract_observation_clause: ct
+contract_execution_clause:
+  - delayed-exception-handling
+
+actors:
+  - main:
+    - data_properties:
+      - present: false
