@@ -1,27 +1,36 @@
-cmake-build-*/
-build/
-.vscode/
-.mypy_cache/
-.lsync*
-venv/
-**/__pycache__/
-base.json
-rvzr/arch/x86/*.json
-*.code-workspace
+# Build output
 *.o
-rvzr/generated.asm
-generated.asm
-generated
+build/
+cmake-build-*/
+dist/
 rvzr/executor_km/.cache.mk
 rvzr/executor_km/measurement.o.ur-safe
-dbg/
 site
-dist/
-.cache/
 
-.local-instructions.md
+# Caches and environments
+**/__pycache__/
+.cache/
+.mypy_cache/
+venv/
+
+# Generated files
+base.json
+generated
+generated.asm
+rvzr/arch/x86/*.json
+rvzr/generated.asm
+
+# Editor files
+*.code-workspace
+.vscode/
+
+# Local development and tooling
+.remotes
 .github/agents/
-.github/scripts/
-.github/instructions/
 .github/copilot-instructions.md
+.github/instructions/
+.github/scripts/
+.local-instructions.md
+dbg/
 remote-run.sh
+tmp/
