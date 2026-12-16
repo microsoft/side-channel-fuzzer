@@ -166,8 +166,9 @@ _TRACERS: Dict[str, Type[tracer.UnicornTracer]] = {
     "loads+stores+pc": tracer.CTTracer,
     "ct-nonspecstore": tracer.CTNonSpecStoreTracer,
     "arch": tracer.ArchTracer,
-    "tct": tracer.TruncatedCTTracer,
-    "tcto": tracer.TruncatedCTWithOverflowsTracer,
+    "ct-variable-latency": tracer.CTVariableLatencyTracer,
+    "ct-cacheline": tracer.CTCacheLineTracer,
+    "ct-cacheline-crossings": tracer.CTCacheLineCrossingsTracer,
     "ct-ni": tracer.ActorNITracer,
 }
 

@@ -367,6 +367,8 @@ class _TraceReader:
             elif type_ == TraceEntryType.ENTRY_IND:
                 val = self._layout.code_addr_to_offset(int(entry['addr']))
                 entry_list.append(CTraceEntry(type_="ind", value=val))
+            elif type_ == TraceEntryType.ENTRY_VALUE:
+                entry_list.append(CTraceEntry(type_="val", value=int(entry['addr'])))
 
         assert len(entry_list) == 0, \
             "Last trace in the trace file is not terminated properly"

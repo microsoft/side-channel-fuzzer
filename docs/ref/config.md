@@ -658,7 +658,7 @@ The following options are available for each actor:
         contract_observation_clause: <clause>
         ```
     === "Available Options"
-        `none` | `l1d` | `memory` | `pc` | `ct` | `loads+stores+pc` | `ct-nonspecstore` | `ctr` | `arch` | `tct` | `tcto` | `ct-ni`
+        `none` | `l1d` | `memory` | `pc` | `ct` | `loads+stores+pc` | `ct-nonspecstore` | `ctr` | `arch` | `ct-variable-latency` | `ct-cacheline` | `ct-cacheline-crossings` | `ct-ni`
     === "Options Explained"
         * `none` - the model observes nothing. Useful for testing the fuzzer.
         * `l1d` - the model observes the addresses of data accesses, adjusted to imitate the L1D cache trace. Has very few real applications, and should be generally avoided.
@@ -668,8 +668,14 @@ The following options are available for each actor:
         * `ct-nonspecstore` - the model observes the addresses of data accesses and the control flow, but does not observe the addresses of stores during speculation.
         * `ctr` - the model observes the addresses of data accesses and the control flow, as well as the values of the general-purpose registers.
         * `arch` - the model observes the addresses of data accesses and the control flow, as well as the values loaded from memory. This clause imitates the security guarantees provided by secure speculation mechanisms like STT.
-        * `tct` (truncated constant time tracer) - the model observes address of the memory access and of the program counter at cache line granularity.
-        * `tcto` (truncated constant time tracer with overflows) - the model address of the memory access and of the program counter at cache line granularity + observe cache line overflows.
+        * `ct-variable-latency` - the model observes everything `ct` does, plus the values of
+          source operands for instructions with operand-dependent latency. Currently, only integer
+          division is covered (`div`/`idiv` on x86-64; `udiv`/`sdiv` on arm64). Supported by Unicorn
+          on x86-64 and arm64, and by DynamoRIO on x86-64.
+        * `ct-cacheline` - the model observes memory access addresses and program counters at
+          cache-line granularity.
+        * `ct-cacheline-crossings` - the model observes the same data as with `ct-cacheline`, plus
+          cache-line boundary crossings by memory accesses and instructions.
         * `ct-ni` - (only available in multi-actor context) when executing actors with `observer: false`, the model observes the same data as as with `ct`. When executing actors with `observer: true`, the model observes complete memory of the actor as well as their register values.
 
 #### `model_backend`

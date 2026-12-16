@@ -44,6 +44,14 @@ const std::unordered_map<string, function<unique_ptr<TracerABC>(const string &, 
             },
         },
         {
+            "ct-variable-latency",
+            [](const string &out_path, Logger &logger, TaintTracker &taint_tracker,
+               Decoder &decoder, bool print) {
+                return std::make_unique<TracerCTVariableLatency>(out_path, logger, taint_tracker,
+                                                                 decoder, print);
+            },
+        },
+        {
             "pc",
             [](const string &out_path, Logger &logger, TaintTracker &taint_tracker,
                Decoder &decoder, bool print) {

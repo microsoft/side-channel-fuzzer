@@ -221,6 +221,7 @@ class ARM64UnicornTargetDesc(UnicornTargetDesc):
     }
 
     barriers: List[str] = ['dmb', 'dsb', 'isb']
+    variable_latency_instructions: List[str] = ['udiv', 'sdiv']
     flags_register: int = ucc.UC_ARM64_REG_NZCV
     pc_register: int = ucc.UC_ARM64_REG_PC
     sp_register: int = ucc.UC_ARM64_REG_SP

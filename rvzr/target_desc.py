@@ -70,6 +70,9 @@ class UnicornTargetDesc:
     barriers: List[str]
     """ List of instruction names that are considered as speculation barriers """
 
+    variable_latency_instructions: List[str]
+    """ List of instruction names whose latency depends on the values of their operands """
+
     flags_register: RegUnicornID
     """ Unicorn register ID of the flags register """
 

@@ -17,6 +17,8 @@ enum class taint_entry_type_t : uint8_t {
     TAINT_ENTRY_EOT = 0, // end of trace
     TAINT_ENTRY_PC = 1,
     TAINT_ENTRY_MEM = 2,
+    TAINT_ENTRY_SRC_REGS = 3,
+    TAINT_ENTRY_LOAD_VALUE = 4,
 };
 
 /// @brief An entry of an observed taint trace

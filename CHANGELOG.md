@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- New observation clause `ct-variable-latency`: same as `ct`, plus the source operands of
+  instructions with operand-dependent latency. Currently covers only integer division
+  (`div`/`idiv` on x86-64, `udiv`/`sdiv` on arm64). Motivated by operand-dependent latency
+  of integer dividers (e.g., on Cortex-A76), which can be converted into cache-visible
+  effects by hardware prefetchers.
+  Supported by Unicorn on both architectures and by DynamoRIO on x86-64.
 - A warning is printed when a requested instruction category contributes no instructions
   (previously silent).
 - A warning is printed when `instruction_allowlist` or `register_allowlist` re-enables an
@@ -16,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The cache-line observation clauses have been renamed. Replace `tct` with `ct-cacheline`
+  and `tcto` with `ct-cacheline-crossings` in existing configs. The old names are no longer
+  accepted.
 - Config option `x86_disable_div64` has been replaced by `suppress_known_leaks`, which controls
   suppression of known leaks (`fpvi` and `div64` on x86-64). The `div64` group replaces the old
   option. All groups are suppressed by default; set the option to an empty list to test these

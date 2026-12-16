@@ -739,6 +739,91 @@ class _SharedX86Model(unittest.TestCase):
 
         self.assertEqual(ctraces[0].get_untyped(), expected_trace)
 
+    def test_ct_variable_latency_div_reg(self) -> None:
+        test_case = InstList(
+            [
+                Inst("div rbx", 3, 0, 0),
+            ],
+            backend=self._backend,
+        )
+        input_ = self._input_builder.get_default_input()
+        input_[0]['gpr'][RBX] = 3
+        input_[0]['gpr'][RDX] = 0  # prevent division overflow (#DE)
+        model = self._get_model("ct-variable-latency", ["seq"], (DATA_BASE, CODE_BASE))
+        model.load_test_case(test_case.to_test_case())
+        ctraces, taints = model.trace_test_case_with_taints([input_], nesting=1)
+
+        expected_trace = test_case.get_expected_observations([0], True, True, False)
+        insert_at = 2 if self._backend == "dr" else 1
+        expected_trace[insert_at:insert_at] = [3, REG_DEFAULT_VALUE, 0]  # rbx, rax, rdx
+        self.assertEqual(ctraces[0].get_untyped(), expected_trace)
+        self.assertTrue(taints[0][0]['gpr'][RBX])
+        self.assertTrue(taints[0][0]['gpr'][RAX])
+        self.assertTrue(taints[0][0]['gpr'][RDX])
+
+    def test_ct_variable_latency_div_byte_reg(self) -> None:
+        test_case = InstList([Inst("div bh", 2, 0, 0)], backend=self._backend)
+        input_ = self._input_builder.get_default_input()
+        input_[0]['gpr'][RBX] = 0x304
+        input_[0]['gpr'][RAX] = (1 << 32) | 0x106
+        ctraces = self._get_trace(
+            obs_clause="ct-variable-latency", test_case=test_case, input_data=[input_])
+
+        expected_trace = test_case.get_expected_observations([0], True, True, False)
+        insert_at = 2 if self._backend == "dr" else 1
+        expected_trace[insert_at:insert_at] = [3, 0x106]  # bh, ax
+        self.assertEqual(ctraces[0].get_untyped(), expected_trace)
+
+    def test_ct_variable_latency_div_mem(self) -> None:
+        test_case = InstList(
+            [
+                Inst("idiv dword ptr [r14]", 3, MAIN_OFFSET, MEM_DEFAULT_VALUE),
+            ],
+            backend=self._backend,
+        )
+        input_ = self._input_builder.get_default_input()
+        input_[0]['gpr'][RAX] = (1 << 32) | REG_DEFAULT_VALUE
+        input_[0]['gpr'][RDX] = 0  # prevent division overflow (#DE)
+        input_[0]['main'][0] = (1 << 32) | MEM_DEFAULT_VALUE
+        model = self._get_model("ct-variable-latency", ["seq"], (DATA_BASE, CODE_BASE))
+        model.load_test_case(test_case.to_test_case())
+        ctraces, taints = model.trace_test_case_with_taints([input_], nesting=1)
+
+        expected_trace = test_case.get_expected_observations([0], True, True, True)
+        insert_at = 2 if self._backend == "dr" else 1
+        expected_trace[insert_at:insert_at] = [REG_DEFAULT_VALUE, 0]  # eax, edx
+        self.assertEqual(ctraces[0].get_untyped(), expected_trace)
+        self.assertTrue(taints[0][0]['main'][0])
+
+    def test_ct_variable_latency_non_div(self) -> None:
+        test_case = self._tc_branch_load()
+        input_ = self._input_builder.get_default_input()
+        ctraces = self._get_trace(
+            obs_clause="ct-variable-latency", test_case=test_case, input_data=[input_])
+        expected_trace = test_case.get_expected_observations([0, 1, 4], True, True, False)
+        self.assertEqual(ctraces[0].get_untyped(), expected_trace)
+
+    @skip_for_backend("dr")
+    def test_ct_variable_latency_taints_only_measured_divisions(self) -> None:
+        for measured in (False, True):
+            with self.subTest(measured=measured):
+                start = Inst(".macro.measurement_start:", 8, 0, 0)
+                divisions = [
+                    Inst("div rbx", 3, 0, 0),
+                    Inst("div qword ptr [r14]", 3, MAIN_OFFSET, MEM_DEFAULT_VALUE),
+                ]
+                instructions = [start, *divisions] if measured else [*divisions, start]
+                test_case = InstList(instructions, backend=self._backend)
+                input_ = self._input_builder.get_default_input()
+                input_[0]['gpr'][RDX] = 0
+                model = self._get_model("ct-variable-latency", ["seq"], (DATA_BASE, CODE_BASE))
+                model.load_test_case(test_case.to_test_case())
+
+                _, taints = model.trace_test_case_with_taints([input_], nesting=1)
+
+                self.assertEqual(taints[0][0]['gpr'][RBX], measured)
+                self.assertEqual(taints[0][0]['main'][0], measured)
+
     @skip_for_backend("uc")
     def test_ind(self) -> None:
         test_case = InstList(

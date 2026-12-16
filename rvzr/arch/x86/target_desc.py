@@ -429,6 +429,7 @@ class X86UnicornTargetDesc(UnicornTargetDesc):
     }
 
     barriers: List[str] = ['mfence', 'lfence']
+    variable_latency_instructions: List[str] = ['div', 'rex div', 'idiv', 'rex idiv']
     flags_register: int = ucc.UC_X86_REG_EFLAGS
     pc_register: int = ucc.UC_X86_REG_RIP
     sp_register: int = ucc.UC_X86_REG_RSP

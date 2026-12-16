@@ -36,6 +36,7 @@ class TraceEntryType:
     ENTRY_WRITE = 3
     ENTRY_EXCEPTION = 4
     ENTRY_IND = 5
+    ENTRY_VALUE = 6
 
     @classmethod
     def to_str(cls, entry_type: int) -> str:
@@ -53,6 +54,8 @@ class TraceEntryType:
             return "EXCEPTION"
         if entry_type == cls.ENTRY_IND:
             return "IND"
+        if entry_type == cls.ENTRY_VALUE:
+            return "VALUE"
         return f"UNKNOWN({entry_type})"
 
 

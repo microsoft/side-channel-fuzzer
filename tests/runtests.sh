@@ -155,8 +155,8 @@ function arch_unit_tests() {
         echo "-------------"
         python3 -m unittest tests.arm64.unit_generators -v
         echo "-------------"
-        # python3 -m unittest tests.arm64.unit_model -v
-        # echo "-------------"
+        python3 -m unittest tests.arm64.unit_model -v
+        echo "-------------"
         # python3 -m unittest tests.arm64.unit_taint_tracker -v
         # echo "-------------"
         cd - > /dev/null || exit

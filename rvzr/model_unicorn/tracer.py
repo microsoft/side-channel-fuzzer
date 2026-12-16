@@ -15,6 +15,7 @@ from typing import List, TYPE_CHECKING, Optional
 from unicorn import UC_MEM_READ
 import xxhash
 
+from ..tc_components.instruction import RegisterOp
 from ..traces import CTrace, CTraceEntry
 from ..config import CONF
 
@@ -201,7 +202,7 @@ class CTTracer(PCTracer):
         super().observe_mem_access(access, address, size, value)
 
 
-class TruncatedCTTracer(UnicornTracer):
+class CTCacheLineTracer(UnicornTracer):
     """
     Observe address of the memory access and of the program counter at cache line granularity.
     """
@@ -215,10 +216,10 @@ class TruncatedCTTracer(UnicornTracer):
         super().observe_instruction(pc, size)
 
 
-class TruncatedCTWithOverflowsTracer(UnicornTracer):
+class CTCacheLineCrossingsTracer(UnicornTracer):
     """
-    Observe address of the memory access and of the program counter at cache line granularity +
-    observe cache line overflows.
+    Observe memory access addresses and program counters at cache-line granularity, including
+    cache-line boundary crossings.
     """
 
     def observe_mem_access(self, access: int, address: int, size: int, value: int) -> None:
@@ -278,6 +279,55 @@ class ArchTracer(CTTracer):
             self._add_value_to_trace(val)
             self._taint_tracker.taint("ld_val")
         super().observe_mem_access(access, address, size, value)
+
+
+class CTVariableLatencyTracer(CTTracer):
+    """
+    Observe everything CTTracer does, plus source operands of instructions with
+    operand-dependent latency.
+    """
+    _target_desc: TargetDesc
+
+    def __init__(self, target_desc: TargetDesc, model: UnicornModel,
+                 taint_tracker: UnicornTaintTracker) -> None:
+        super().__init__(target_desc, model, taint_tracker)
+        self._target_desc = target_desc
+
+    def observe_instruction(self, pc: int, size: int) -> None:
+        super().observe_instruction(pc, size)  # expose PC
+        if not self.enable_tracing or not self._observes_operands():
+            return
+
+        inst = self._model.state.current_instruction
+        for op in inst.get_src_operands(include_implicit=True):
+            if isinstance(op, RegisterOp):
+                self._add_value_to_trace(self._read_reg_operand(op))
+        self._taint_tracker.taint("src_regs")
+
+    def observe_mem_access(self, access: int, address: int, size: int, value: int) -> None:
+        super().observe_mem_access(access, address, size, value)  # expose the address
+        if self.enable_tracing and access == UC_MEM_READ and self._observes_operands():
+            val = int.from_bytes(self._model.emulator.mem_read(address, size), byteorder='little')
+            self._add_value_to_trace(val)
+            self._taint_tracker.taint("ld_val")
+
+    def _observes_operands(self) -> bool:
+        instruction = self._model.state.current_instruction
+        return instruction.name in self._uc_target_desc.variable_latency_instructions
+
+    def _read_reg_operand(self, op: RegisterOp) -> int:
+        """ Read the current value of a register operand, masked to the operand width """
+        name = op.value.lower()
+        uc_reg = self._uc_target_desc.reg_str_to_constant.get(name)
+        if uc_reg is None:
+            # the register is not directly readable (e.g., arm64 w-registers);
+            # read the full-width parent register instead, and mask the value below
+            normalized = self._target_desc.reg_normalized[name]
+            full_name = self._target_desc.reg_denormalized[normalized][64]
+            uc_reg = self._uc_target_desc.reg_str_to_constant[full_name]
+        val = self._model.emulator.reg_read(uc_reg)
+        assert isinstance(val, int), f"Expected int, got {type(val)}"
+        return val & ((1 << op.width) - 1)
 
 
 # ==================================================================================================

@@ -17,6 +17,7 @@ enum class trace_entry_type_t : uint8_t {
     ENTRY_WRITE = 3,
     ENTRY_EXCEPTION = 4,
     ENTRY_IND = 5,
+    ENTRY_VALUE = 6,
 };
 
 /// @brief Pretty-printer for trace_entry_type_t
@@ -35,6 +36,8 @@ static constexpr const char *to_string(const trace_entry_type_t &type)
         return "XCPT";
     case trace_entry_type_t::ENTRY_IND:
         return "IND";
+    case trace_entry_type_t::ENTRY_VALUE:
+        return "VALUE";
     }
 
     return "UNKNOWN";
@@ -42,7 +45,7 @@ static constexpr const char *to_string(const trace_entry_type_t &type)
 
 /// @brief An entry of an observed trace
 struct trace_entry_t {
-    // pc for instructions; address for memory accesses; target for indirect calls
+    // PC, memory address, indirect branch target, or raw operand value
     uint64_t addr;
     // instruction size for instructions; memory access size for memory accesses
     uint8_t size;
@@ -82,6 +85,9 @@ struct trace_entry_t {
             break;
         case trace_entry_type_t::ENTRY_IND:
             out << "  --> target: " << std::hex << addr;
+            break;
+        case trace_entry_type_t::ENTRY_VALUE:
+            out << " value: " << std::hex << addr;
             break;
         }
 
