@@ -24,9 +24,8 @@ The preferred installation method is using `pip` within a virtual environment.
 The python version must be 3.9 or later.
 
 ```bash
-sudo apt install python3.9 python3.9-venv
-/usr/bin/python3.9 -m pip install virtualenv
-/usr/bin/python3.9 -m virtualenv ~/venv-revizor
+sudo apt install python3 python3-venv python3-pip
+/usr/bin/python3 -m venv ~/venv-revizor
 source ~/venv-revizor/bin/activate
 pip install revizor-fuzzer
 ```
