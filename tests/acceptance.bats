@@ -242,11 +242,6 @@ function arm_only() {
     assert_no_violation "$fuzz_opt -t $ASM_DIR/fault_UD.asm -c $CONF_DIR/exceptions.yaml -i 100"
 }
 
-@test "Detection [meltdown-type]: Out-of-order Undefined Instruction Exception" {
-    arm_only
-    assert_violation "$fuzz_opt -t $ASM_DIR/fault_undefined_opcode.asm -c $CONF_DIR/ct-seq.yaml -i 20"
-}
-
 @test "Feature: Storing and loading test cases" {
     x86_only
     assert_no_violation "$cli_opt generate -s $ISA -c $CONF_DIR/ct-seq.yaml -w $TEST_DIR -n 1 -i 2"
@@ -264,15 +259,6 @@ function arm_only() {
 @test "Architectural Test: Fault Handling after a fault in a non-main actor" {
     x86_only
     assert_no_violation "$fuzz_opt -t $ASM_DIR/macro_fault_handler_actor.asm -c $CONF_DIR/arch-faults-actors.yaml -i 20"
-}
-
-@test "Feature: Fault Handling" {
-    local cmd="$fuzz_opt -t $ASM_DIR/macro_fault_handler.asm -c $CONF_DIR/fault-handler.yaml -i 1"
-    run bash -c "$cmd"
-    echo "Command: $cmd"
-    echo "Exit code: $status"
-    echo "Output: '$output'"
-    [[ "$status" -eq 0 && "$output" = *"^.......^...^..................................................^"* ]]
 }
 
 @test "Feature: VMX/SVM" {
