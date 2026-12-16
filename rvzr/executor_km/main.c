@@ -329,14 +329,14 @@ static ssize_t test_case_store(struct kobject *kobj, struct kobj_attribute *attr
 static ssize_t test_case_bin_read(struct file *file, struct kobject *kobj, bin_attr_t *bin_attr,
                                   char *to, loff_t pos, size_t count)
 {
-    loff_t max_pos = n_actors * sizeof(actor_code_t);
-    if (pos > max_pos)
+    // the code area is allocated and sized for n_actors only after a successful load
+    ASSERT(tc_ready, "test_case_bin_read");
+
+    loff_t size = n_actors * sizeof(actor_code_t);
+    if (pos >= size)
         return 0;
 
-    loff_t chunk_end = pos + PAGE_SIZE;
-    if (chunk_end > max_pos)
-        chunk_end = max_pos;
-    count = chunk_end - pos;
+    count = min_t(size_t, count, size - pos);
     memcpy(to, &loaded_test_case_entry[pos], count);
     return count;
 }
