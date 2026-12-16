@@ -64,7 +64,7 @@ class Analyser(ABC):
 # ==================================================================================================
 # Equivalence class-based Analysers
 # ==================================================================================================
-class EquivalenceAnalyserCommon(Analyser):
+class EquivalenceAnalyserCommon(Analyser, ABC):
     """
     Abstract class implementing the algorithm that compares contract and hardware traces
     by using the concept of equivalence classes.

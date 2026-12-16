@@ -13,7 +13,7 @@ from typing import List, Dict, TYPE_CHECKING, Tuple, Callable, Literal
 from rvzr.code_generator import CodeGenerator, Pass, Printer
 from rvzr.sandbox import SandboxLayout, DataArea
 from rvzr.instruction_spec import InstructionSpec
-from rvzr.tc_components.instruction import Instruction, Operand, RegisterOp, FlagsOp, \
+from rvzr.tc_components.instruction import Instruction, Operand, RegisterOp, \
     MemoryOp, ImmediateOp, AgenOp, CondOp
 from rvzr.tc_components.test_case_code import TestCaseProgram, BasicBlock, InstructionNode
 
@@ -178,14 +178,12 @@ class _ARM64SandboxPass(Pass):
             apply_mask = Instruction("and", is_instrumentation=True) \
                 .add_op(RegisterOp(address_reg, mem_operand.width, False, True)) \
                 .add_op(RegisterOp(address_reg, mem_operand.width, True, False)) \
-                .add_op(ImmediateOp(mask, imm_width)) \
-                .add_op(FlagsOp(("w", "", "", "w", "w", "", "", "", "w")), True)
+                .add_op(ImmediateOp(mask, imm_width))
             parent.insert_before(node, apply_mask)
             add_base = Instruction("add", is_instrumentation=True) \
                 .add_op(RegisterOp(address_reg, mem_operand.width, False, True)) \
                 .add_op(RegisterOp(address_reg, mem_operand.width, True, False)) \
-                .add_op(RegisterOp("x20", 64, True, False)) \
-                .add_op(FlagsOp(("w", "", "", "w", "w", "", "", "", "w")), True)
+                .add_op(RegisterOp("x20", 64, True, False))
             parent.insert_before(node, add_base)
             return
 

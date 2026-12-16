@@ -119,10 +119,10 @@ ifeq ($(is_vm_vendor), 'yes')
 	$(error ERROR: VM or WSL environment detected; use `make VMBUILD=1`)
 endif
 endif
-	make -C $(KDIR) M=$(PWD) -j modules 2>&1 | grep -vE $(GREP_FILTER)
+	make -C $(KDIR) M=$(CURDIR) -j modules 2>&1 | grep -vE $(GREP_FILTER)
 
 clean:
-	make -C $(KDIR) M=$(PWD) clean
+	make -C $(KDIR) M=$(CURDIR) clean
 
 install:
 	sudo insmod $(NAME).ko
