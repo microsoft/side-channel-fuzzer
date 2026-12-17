@@ -437,6 +437,11 @@ void set_faulty_page_host_permissions(void)
         faulty_ptes[actor_id] = *ptep;
         uint64_t org_value = *(uint64_t *)ptep;
         uint64_t pte = (org_value | mask_set) & mask_clear;
+#if defined(ARCH_ARM)
+        // with DBM set, the CPU clears PTE_RDONLY on a write instead of faulting
+        if (pte & PTE_RDONLY)
+            pte &= ~PTE_DBM;
+#endif
         // PRINT_ERR("set_faulty_page_host_permissions: actor %d, pte 0x%llx -> 0x%llx", actor_id,
         //   org_value, pte);
 
