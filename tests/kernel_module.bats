@@ -9,6 +9,16 @@ setup() {
     DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" > /dev/null 2>&1 && pwd)"
     VENDOR="$(lscpu | grep Vendor | awk '{print $3}')"
     ARCH="$(lscpu | grep Architecture | awk '{print $2}')"
+
+    # directory for the temporary files of the test
+    TEST_DIR=$(mktemp -d)
+
+    # tests must not depend on the state left behind by earlier users of the module
+    set_default_config
+}
+
+teardown() {
+    rm -rf "$TEST_DIR"
 }
 
 function x86_only() {
@@ -56,23 +66,22 @@ function load_test_case() {
 }
 
 function set_default_config() {
+    echo "P+P" > /sys/rvzr_executor/measurement_mode
     echo "0" > /sys/rvzr_executor/enable_dbg_gpr_mode
     echo "1" > /sys/rvzr_executor/enable_ssbp_patch
     echo "0" > /sys/rvzr_executor/enable_prefetcher
 }
 
 @test "Executor: Loading a test case" {
-    printf "nop\n" > tmp.asm
-    load_test_case true tmp.asm tmp.bin
+    printf "nop\n" > $TEST_DIR/tmp.asm
+    load_test_case true $TEST_DIR/tmp.asm $TEST_DIR/tmp.o
 
-    run bash -c 'cat tmp.bin > /sys/rvzr_executor/test_case'
+    run bash -c "cat $TEST_DIR/tmp.o > /sys/rvzr_executor/test_case"
     [ "$status" -eq 0 ]
-    rm tmp.bin
 
-    load_input true 1 input.bin
-    run bash -c 'cat input.bin > /sys/rvzr_executor/inputs'
+    load_input true 1 $TEST_DIR/tmp.bin
+    run bash -c "cat $TEST_DIR/tmp.bin > /sys/rvzr_executor/inputs"
     [ "$status" -eq 0 ]
-    rm input.bin
 
     run cat /sys/rvzr_executor/inputs
     [ "$status" -eq 0 ]
@@ -101,9 +110,9 @@ function set_default_config() {
 }
 
 @test "Executor: Controlling patches" {
-    tmpasm=$(mktemp /tmp/revizor-test.XXXXXX.asm)
-    tmpbin=$(mktemp /tmp/revizor-test.XXXXXX.o)
-    tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
+    tmpasm=$TEST_DIR/tmp.asm
+    tmpbin=$TEST_DIR/tmp.o
+    tmpinput=$TEST_DIR/tmp.bin
     echo "nop" > $tmpasm
     load_test_case false $tmpasm $tmpbin
     load_input false 1 $tmpinput
@@ -130,12 +139,11 @@ function set_default_config() {
 }
 
 @test "Executor: Hardware tracing with GPR" {
-    set_default_config
     echo "1" > /sys/rvzr_executor/enable_dbg_gpr_mode
 
-    tmpasm=$(mktemp /tmp/revizor-test.XXXXXX.asm)
-    tmpbin=$(mktemp /tmp/revizor-test.XXXXXX.o)
-    tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
+    tmpasm=$TEST_DIR/tmp.asm
+    tmpbin=$TEST_DIR/tmp.o
+    tmpinput=$TEST_DIR/tmp.bin
 
     if [ $ARCH == "x86_64" ]; then
         echo "mov \$1, %rax; mov \$2, %rbx; mov \$3, %rcx; mov \$4, %rdx; mov \$5, %rsi; mov \$6, %rdi;" > $tmpasm
@@ -153,12 +161,11 @@ function set_default_config() {
 
 @test "Executor: Hardware tracing with P+P" {
     x86_only
-    set_default_config
     echo "P+P" > /sys/rvzr_executor/measurement_mode
 
-    tmpasm=$(mktemp /tmp/revizor-test.XXXXXX.asm)
-    tmpbin=$(mktemp /tmp/revizor-test.XXXXXX.o)
-    tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
+    tmpasm=$TEST_DIR/tmp.asm
+    tmpbin=$TEST_DIR/tmp.o
+    tmpinput=$TEST_DIR/tmp.bin
     echo "nop" > $tmpasm
     load_test_case false $tmpasm $tmpbin
     load_input false 1 $tmpinput
@@ -178,12 +185,11 @@ function set_default_config() {
 
 @test "Executor: Hardware tracing with F+R" {
     x86_only
-    set_default_config
     echo "F+R" > /sys/rvzr_executor/measurement_mode
 
-    tmpasm=$(mktemp /tmp/revizor-test.XXXXXX.asm)
-    tmpbin=$(mktemp /tmp/revizor-test.XXXXXX.o)
-    tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
+    tmpasm=$TEST_DIR/tmp.asm
+    tmpbin=$TEST_DIR/tmp.o
+    tmpinput=$TEST_DIR/tmp.bin
     echo "nop" > $tmpasm
     load_test_case false $tmpasm $tmpbin
     load_input false 1 $tmpinput
@@ -203,12 +209,11 @@ function set_default_config() {
 
 @test "Executor: Hardware tracing with E+R" {
     x86_only
-    set_default_config
     echo "E+R" > /sys/rvzr_executor/measurement_mode
 
-    tmpasm=$(mktemp /tmp/revizor-test.XXXXXX.asm)
-    tmpbin=$(mktemp /tmp/revizor-test.XXXXXX.o)
-    tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
+    tmpasm=$TEST_DIR/tmp.asm
+    tmpbin=$TEST_DIR/tmp.o
+    tmpinput=$TEST_DIR/tmp.bin
     echo "nop" > $tmpasm
     load_test_case false $tmpasm $tmpbin
     load_input false 1 $tmpinput
@@ -228,16 +233,15 @@ function set_default_config() {
 
 @test "Executor: Noise Level" {
     x86_only
-    set_default_config
 
     # execute one dummy run to set Executor into the default config and to load the test case
     nruns=1000
     threshold=900
 
-    tmpasm=$(mktemp /tmp/revizor-test.XXXXXX.asm)
-    tmpbin=$(mktemp /tmp/revizor-test.XXXXXX.o)
-    tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
-    tmpresult=$(mktemp /tmp/revizor-test.XXXXXX.txt)
+    tmpasm=$TEST_DIR/tmp.asm
+    tmpbin=$TEST_DIR/tmp.o
+    tmpinput=$TEST_DIR/tmp.bin
+    tmpresult=$TEST_DIR/tmp.txt
 
     echo "movq (%r14), %rax" > $tmpasm
     load_test_case true "$tmpasm" "$tmpbin"
@@ -274,24 +278,19 @@ function set_default_config() {
         echo "$mode: $output"
         [ $output -ge $threshold ]
     done
-    rm $tmpasm
-    rm "$tmpbin"
-    rm "$tmpinput"
-    rm "$tmpresult"
 }
 
 @test "Executor: Noisy stores" {
     x86_only
-    set_default_config
 
     # execute one dummy run to set Executor into the default config and to load the test case
     nruns=1000
     threshold=900
 
-    tmpasm=$(mktemp /tmp/revizor-test.XXXXXX.asm)
-    tmpbin=$(mktemp /tmp/revizor-test.XXXXXX.o)
-    tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
-    tmpresult=$(mktemp /tmp/revizor-test.XXXXXX.txt)
+    tmpasm=$TEST_DIR/tmp.asm
+    tmpbin=$TEST_DIR/tmp.o
+    tmpinput=$TEST_DIR/tmp.bin
+    tmpresult=$TEST_DIR/tmp.txt
 
     echo "movq %r14, %rax; add \$512, %rax; movq \$128, (%rax)" > $tmpasm
     load_test_case true $tmpasm $tmpbin
@@ -323,8 +322,4 @@ function set_default_config() {
     echo "$mode: $output"
     [ $output -ge $threshold ]
 
-    rm $tmpasm
-    rm "$tmpbin"
-    rm "$tmpinput"
-    rm "$tmpresult"
 }

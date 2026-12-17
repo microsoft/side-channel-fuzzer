@@ -89,6 +89,7 @@ def main(asm_file: str, obj_file: str, arch: str) -> int:
             f.write(code)
         write_nop(f, arch)
 
+    os.remove(tmpbin)
     return 0
 
 
