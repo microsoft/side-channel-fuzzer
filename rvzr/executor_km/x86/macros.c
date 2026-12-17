@@ -172,6 +172,18 @@ static uint64_t update_r15(uint64_t section_id, uint8_t *dest, uint64_t cursor)
     return cursor - old_cursor;
 }
 
+/// @brief Insert a sequence of instructions into dest that loads the L1D geometry into
+///        L1D_WAYS_REGISTER
+/// @param dest Pointer to the destination of the code sequence
+/// @param cursor Current position in the destination buffer
+/// @return Number of bytes written to the destination buffer
+static size_t load_l1d_geometry(uint8_t *dest, size_t cursor)
+{
+    size_t old_cursor = cursor;
+    movabs(dest, &cursor, L1D_WAYS_REGISTER_ID, cpuinfo.l1d.ways);
+    return cursor - old_cursor;
+}
+
 // =================================================================================================
 // Macro implementations
 //
@@ -185,15 +197,25 @@ static uint64_t update_r15(uint64_t section_id, uint8_t *dest, uint64_t cursor)
 
 // MEASUREMENT_START and MEASUREMENT_END -----------------------------------------------------------
 // Prime+Probe variants
+static inline size_t start_macro_prime_probe(macro_args_t /*args*/, uint8_t *dest)
+{
+    size_t cursor = 0;
+    cursor += load_l1d_geometry(dest, cursor);
+    return cursor;
+}
+
 static void __attribute__((noipa)) body_macro_prime(void)
 {
     asm volatile(".quad " xstr(MACRO_START));
     asm_volatile_intel(""                                                //
                        MACRO_PROLOGUE()                                  //
+                       "push rsi\n"                                      //
                        "lea rax, [r15 + " xstr(L1D_PRIMING_OFFSET) "]\n" //
-                       PRIME("rax", "rbx", "rcx", "rdx", "32")           //
+                       PRIME("rax", "rbx", "rcx", "rsi", "rdx", "32")    //
                        READ_PFC_START()                                  //
                        SET_SR_STARTED()                                  //
+                       "pop rsi\n"                                       //
+                       "mov qword ptr [rsp - 8], 0\n"                    //
                        MACRO_EPILOGUE()                                  //
                        "lfence\n"                                        //
     );
@@ -205,10 +227,13 @@ static void __attribute__((noipa)) body_macro_fast_prime(void)
     asm volatile(".quad " xstr(MACRO_START));
     asm_volatile_intel(""                                                //
                        MACRO_PROLOGUE()                                  //
+                       "push rsi\n"                                      //
                        "lea rax, [r15 + " xstr(L1D_PRIMING_OFFSET) "]\n" //
-                       PRIME("rax", "rbx", "rcx", "rdx", "1")            //
+                       PRIME("rax", "rbx", "rcx", "rsi", "rdx", "1")     //
                        READ_PFC_START()                                  //
                        SET_SR_STARTED()                                  //
+                       "pop rsi\n"                                       //
+                       "mov qword ptr [rsp - 8], 0\n"                    //
                        MACRO_EPILOGUE()                                  //
                        "lfence\n"                                        //
     );
@@ -218,14 +243,17 @@ static void __attribute__((noipa)) body_macro_fast_prime(void)
 static void __attribute__((noipa)) body_macro_partial_prime(void)
 {
     asm volatile(".quad " xstr(MACRO_START));
-    asm_volatile_intel(""                                                //
-                       MACRO_PROLOGUE()                                  //
-                       "lea rax, [r15 + " xstr(L1D_PRIMING_OFFSET) "]\n" //
-                       PRIME_PARTIAL("rax", "rbx", "rcx", "rdx", "32")   //
-                       READ_PFC_START()                                  //
-                       SET_SR_STARTED()                                  //
-                       MACRO_EPILOGUE()                                  //
-                       "lfence\n"                                        //
+    asm_volatile_intel(""                                                     //
+                       MACRO_PROLOGUE()                                       //
+                       "push rsi\n"                                           //
+                       "lea rax, [r15 + " xstr(L1D_PRIMING_OFFSET) "]\n"      //
+                       PRIME_PARTIAL("rax", "rbx", "rcx", "rsi", "rdx", "32") //
+                       READ_PFC_START()                                       //
+                       SET_SR_STARTED()                                       //
+                       "pop rsi\n"                                            //
+                       "mov qword ptr [rsp - 8], 0\n"                         //
+                       MACRO_EPILOGUE()                                       //
+                       "lfence\n"                                             //
     );
     asm volatile(".quad " xstr(MACRO_END));
 }
@@ -233,14 +261,17 @@ static void __attribute__((noipa)) body_macro_partial_prime(void)
 static void __attribute__((noipa)) body_macro_fast_partial_prime(void)
 {
     asm volatile(".quad " xstr(MACRO_START));
-    asm_volatile_intel(""                                                //
-                       MACRO_PROLOGUE()                                  //
-                       "lea rax, [r15 + " xstr(L1D_PRIMING_OFFSET) "]\n" //
-                       PRIME_PARTIAL("rax", "rbx", "rcx", "rdx", "1")    //
-                       READ_PFC_START()                                  //
-                       SET_SR_STARTED()                                  //
-                       MACRO_EPILOGUE()                                  //
-                       "lfence\n"                                        //
+    asm_volatile_intel(""                                                    //
+                       MACRO_PROLOGUE()                                      //
+                       "push rsi\n"                                          //
+                       "lea rax, [r15 + " xstr(L1D_PRIMING_OFFSET) "]\n"     //
+                       PRIME_PARTIAL("rax", "rbx", "rcx", "rsi", "rdx", "1") //
+                       READ_PFC_START()                                      //
+                       SET_SR_STARTED()                                      //
+                       "pop rsi\n"                                           //
+                       "mov qword ptr [rsp - 8], 0\n"                        //
+                       MACRO_EPILOGUE()                                      //
+                       "lfence\n"                                            //
     );
     asm volatile(".quad " xstr(MACRO_END));
 }
@@ -254,10 +285,13 @@ static void __attribute__((noipa)) body_macro_probe(void)
                        "jne 99f\n"
                        MACRO_PROLOGUE()
                        "push r15\n"
+                       "push rsi\n"
                        "lfence\n"
                        READ_PFC_END()
                        "lea r15, [r15 + " xstr(L1D_PRIMING_OFFSET) "]\n"
-                       PROBE("r15", "rbx", "r11", HTRACE_REGISTER)
+                       PROBE("r15", "rbx", "rsi", HTRACE_REGISTER)
+                       "pop rsi\n"
+                       "mov qword ptr [rsp - 8], 0 \n"
                        "pop r15\n"
                        "mov qword ptr [rsp - 8], 0 \n"
                        SET_SR_ENDED()
@@ -390,6 +424,14 @@ static inline size_t start_macro_fault_handler_with_measurement(macro_args_t arg
     return cursor;
 }
 
+static inline size_t start_macro_fault_and_probe(macro_args_t args, uint8_t *dest)
+{
+    size_t cursor = 0;
+    cursor += start_macro_fault_handler_with_measurement(args, dest);
+    cursor += load_l1d_geometry(dest, cursor);
+    return cursor;
+}
+
 // MACRO_SWITCH ------------------------------------------------------------------------------------
 static inline size_t start_macro_switch(macro_args_t args, uint8_t *dest)
 {
@@ -508,7 +550,7 @@ static inline size_t start_macro_set_h2g_target(macro_args_t args, uint8_t *dest
 {
     size_t cursor = 0;
 
-    if (cpuinfo->x86_vendor == X86_VENDOR_INTEL) {
+    if (cpuinfo.kernel->x86_vendor == X86_VENDOR_INTEL) {
         uint64_t function_addr = get_function_addr(args.arg1, args.arg2);
         uint64_t vmcs_hpa_addr = (uint64_t)&vmcs_hpas[args.arg1];
 
@@ -521,7 +563,7 @@ static inline size_t start_macro_set_h2g_target(macro_args_t args, uint8_t *dest
         APPEND_BYTES_TO_DEST(0x49, 0xbb);
         APPEND_U64_TO_DEST(function_addr);
 
-    } else if (cpuinfo->x86_vendor == X86_VENDOR_AMD) {
+    } else if (cpuinfo.kernel->x86_vendor == X86_VENDOR_AMD) {
         uint64_t function_addr = get_function_addr(args.arg1, args.arg2);
         uint64_t vmcb_hva_addr = (uint64_t)&vmcb_hvas[args.arg1];
 
@@ -566,9 +608,9 @@ static void __attribute__((noipa)) body_macro_set_h2g_target(void)
 static inline size_t start_macro_switch_h2g(macro_args_t args, uint8_t *dest)
 {
     size_t cursor = 0;
-    if (cpuinfo->x86_vendor == X86_VENDOR_INTEL) {
+    if (cpuinfo.kernel->x86_vendor == X86_VENDOR_INTEL) {
         // Nothing for Intel
-    } else if (cpuinfo->x86_vendor == X86_VENDOR_AMD) {
+    } else if (cpuinfo.kernel->x86_vendor == X86_VENDOR_AMD) {
         // ASM: movabs rax, &vmcb_hpa
         APPEND_BYTES_TO_DEST(0x48, 0xb8);
         APPEND_U64_TO_DEST((uint64_t)&vmcb_hpas[args.arg1]);
@@ -599,7 +641,7 @@ static void __attribute__((noipa)) body_macro_switch_h2g(void)
 static inline size_t start_macro_set_g2h_target(macro_args_t args, uint8_t *dest)
 {
     size_t cursor = 0;
-    if (cpuinfo->x86_vendor == X86_VENDOR_INTEL) {
+    if (cpuinfo.kernel->x86_vendor == X86_VENDOR_INTEL) {
         // ASM: movabs r11, function_addr
         uint64_t function_addr = get_function_addr(args.arg1, args.arg2);
         APPEND_BYTES_TO_DEST(0x49, 0xbb);
@@ -670,7 +712,7 @@ static inline size_t start_macro_landing_h2g(macro_args_t args, uint8_t *dest)
     cursor += update_r14(args.owner, dest, cursor);
     cursor += update_r15(args.owner, dest, cursor);
 
-    if (cpuinfo->x86_vendor == X86_VENDOR_AMD) {
+    if (cpuinfo.kernel->x86_vendor == X86_VENDOR_AMD) {
         // ASM: mov rax, 0
         APPEND_BYTES_TO_DEST(0x48, 0xc7, 0xc0, 0x00, 0x00, 0x00, 0x00);
     }
@@ -684,7 +726,7 @@ static inline size_t start_macro_landing_g2h(macro_args_t args, uint8_t *dest)
     cursor += update_r14(args.owner, dest, cursor);
     cursor += update_r15(args.owner, dest, cursor);
 
-    if (cpuinfo->x86_vendor == X86_VENDOR_AMD) {
+    if (cpuinfo.kernel->x86_vendor == X86_VENDOR_AMD) {
         // ASM: mov rax, 0
         APPEND_BYTES_TO_DEST(0x48, 0xc7, 0xc0, 0x00, 0x00, 0x00, 0x00);
     }
@@ -747,19 +789,19 @@ static inline size_t start_macro_set_data_permissions(macro_args_t args, uint8_t
 // =================================================================================================
 macro_descr_t macro_descriptors[] = {
     [TYPE_UNDEFINED] = {.start = NULL, .body = NULL},
-    [TYPE_PRIME] = {.start = NULL, .body = body_macro_prime},
-    [TYPE_FAST_PRIME] = {.start = NULL, .body = body_macro_fast_prime},
-    [TYPE_PARTIAL_PRIME] = {.start = NULL, .body = body_macro_partial_prime},
-    [TYPE_FAST_PARTIAL_PRIME] = {.start = NULL, .body = body_macro_fast_partial_prime},
-    [TYPE_PROBE] = {.start = NULL, .body = body_macro_probe},
+    [TYPE_PRIME] = {.start = start_macro_prime_probe, .body = body_macro_prime},
+    [TYPE_FAST_PRIME] = {.start = start_macro_prime_probe, .body = body_macro_fast_prime},
+    [TYPE_PARTIAL_PRIME] = {.start = start_macro_prime_probe, .body = body_macro_partial_prime},
+    [TYPE_FAST_PARTIAL_PRIME] = {.start = start_macro_prime_probe,
+                                 .body = body_macro_fast_partial_prime},
+    [TYPE_PROBE] = {.start = start_macro_prime_probe, .body = body_macro_probe},
     [TYPE_FLUSH] = {.start = NULL, .body = body_macro_flush},
-    [TYPE_EVICT] = {.start = NULL, .body = body_macro_prime},
+    [TYPE_EVICT] = {.start = start_macro_prime_probe, .body = body_macro_prime},
     [TYPE_RELOAD] = {.start = NULL, .body = body_macro_reload},
     [TYPE_TSC_START] = {.start = NULL, .body = body_macro_tsc_start},
     [TYPE_TSC_END] = {.start = NULL, .body = body_macro_tsc_end},
     [TYPE_FAULT_HANDLER] = {.start = start_macro_fault_handler, .body = NULL},
-    [TYPE_FAULT_AND_PROBE] = {.start = start_macro_fault_handler_with_measurement,
-                              .body = body_macro_probe},
+    [TYPE_FAULT_AND_PROBE] = {.start = start_macro_fault_and_probe, .body = body_macro_probe},
     [TYPE_FAULT_AND_RELOAD] = {.start = start_macro_fault_handler_with_measurement,
                                .body = body_macro_reload},
     [TYPE_FAULT_AND_TSC_END] = {.start = start_macro_fault_handler_with_measurement,

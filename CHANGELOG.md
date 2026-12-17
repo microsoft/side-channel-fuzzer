@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The cache-line observation clauses have been renamed. Replace `tct` with `ct-cacheline`
   and `tcto` with `ct-cacheline-crossings` in existing configs. The old names are no longer
   accepted.
+- The executor modes that prime the L1D cache (`P+P`, `PP+P`, `E+R`) detect the L1D geometry
+  of the CPU selected by `executor_taskset`, instead of using the build-time geometry of
+  CPU 0. On systems with heterogeneous cores (arm64 big.LITTLE, hybrid x86-64), the measurement
+  now matches the L1D of the core that runs the test case. An unsupported geometry is reported
+  as an error when the test case is loaded.
+- On x86-64, the executor supports any L1D associativity. Previously, it supported only 2, 4,
+  8, and 12 ways, and silently fell back to 8 ways otherwise.
 - Config option `x86_disable_div64` has been replaced by `suppress_known_leaks`, which controls
   suppression of known leaks (`fpvi` and `div64` on x86-64). The `div64` group replaces the old
   option. All groups are suppressed by default; set the option to an empty list to test these

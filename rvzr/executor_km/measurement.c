@@ -182,7 +182,7 @@ static int set_execution_environment(void)
     // If necessary, enable VM operation
 #ifdef ARCH_X86_64
     if (test_case->features.includes_vm_actors) {
-        if (cpuinfo->x86_vendor == X86_VENDOR_INTEL) {
+        if (cpuinfo.kernel->x86_vendor == X86_VENDOR_INTEL) {
             err = start_vmx_operation();
             CHECK_ERR("set_execution_environment:start_vmx_operation");
 
@@ -191,7 +191,7 @@ static int set_execution_environment(void)
 
             err = set_vmcs_state();
             CHECK_ERR("set_execution_environment:set_vmcs_state");
-        } else if (cpuinfo->x86_vendor == X86_VENDOR_AMD) {
+        } else if (cpuinfo.kernel->x86_vendor == X86_VENDOR_AMD) {
             err = start_svm_operation();
             CHECK_ERR("set_execution_environment:start_svm_operation");
 
@@ -214,13 +214,13 @@ void recover_orig_state(void)
     // restore VMX state
 #ifdef ARCH_X86_64
     if (test_case->features.includes_vm_actors) {
-        if (cpuinfo->x86_vendor == X86_VENDOR_INTEL) {
+        if (cpuinfo.kernel->x86_vendor == X86_VENDOR_INTEL) {
             // if (vmx_is_on)
             //     print_vmx_exit_info(); // uncomment to debug VMX exits
             clear_vmcs_state();
             restore_orig_vmcs_state();
             stop_vmx_operation();
-        } else if (cpuinfo->x86_vendor == X86_VENDOR_AMD) {
+        } else if (cpuinfo.kernel->x86_vendor == X86_VENDOR_AMD) {
             // if (svm_is_on)
             //     print_svm_exit_info(); // uncomment to debug SVM exits
             restore_orig_vmcb_state();

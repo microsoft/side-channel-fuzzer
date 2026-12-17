@@ -22,6 +22,41 @@
 static size_t main_prologue_size = 0;
 
 // =================================================================================================
+// L1D geometry
+// =================================================================================================
+/// @brief Check that the measurement macros can handle the L1D geometry of the current CPU
+///        (see cpuinfo). The macros expanded afterwards are specialized for this
+///        geometry, so the test case must be loaded on the CPU that executes it
+/// @param void
+/// @return 0 on success, -1 if the geometry is not supported
+int check_l1d_geometry(void)
+{
+    // Flush+Reload and TSC do not depend on the L1D geometry
+    if (measurement_mode == FLUSH_RELOAD || measurement_mode == TSC)
+        return 0;
+
+    uint64_t ways = cpuinfo.l1d.ways;
+    uint64_t sets = cpuinfo.l1d.sets;
+    uint64_t line_size = cpuinfo.l1d.line_size;
+
+    // the macros assume 64-byte lines, wrap the set index at a power of two, map every
+    // 64 consecutive sets onto the 64 bits of a trace, and prime within the priming area
+    bool supported = line_size == 64 && sets >= 64 && (sets & (sets - 1)) == 0 &&
+                     ways * sets * line_size <= L1D_PRIMING_AREA_SIZE;
+#ifdef ARCH_X86_64
+    // the x86 macros also assume a fixed way size
+    supported = supported && sets * line_size == L1D_WAY_SIZE;
+#endif
+    if (!supported) {
+        PRINT_ERRS("check_l1d_geometry",
+                   "Unsupported L1D geometry: %llu sets, %llu ways, %llu-byte lines\n", sets, ways,
+                   line_size);
+        return -1;
+    }
+    return 0;
+}
+
+// =================================================================================================
 // Helper functions
 // =================================================================================================
 /// @brief Setter/getter for the module variable main_prologue_size

@@ -219,6 +219,20 @@ static uint64_t update_util_base_reg(int section_id, uint8_t *dest, uint64_t cur
     return cursor - old_cursor;
 }
 
+/// @brief Insert a sequence of instructions into dest that loads the L1D geometry into
+///        L1D_WAYS_REGISTER and L1D_WAY_SIZE_REGISTER
+/// @param dest Pointer to the destination of the code sequence
+/// @param cursor Current position in the destination buffer
+/// @return Number of bytes written to the destination buffer
+static uint64_t load_l1d_geometry(uint8_t *dest, uint64_t cursor)
+{
+    int old_cursor = cursor;
+    uint64_t way_size = cpuinfo.l1d.sets * cpuinfo.l1d.line_size;
+    cursor += mov_uint64_to_reg(L1D_WAYS_REGISTER_ID, cpuinfo.l1d.ways, dest, cursor);
+    cursor += mov_uint64_to_reg(L1D_WAY_SIZE_REGISTER_ID, way_size, dest, cursor);
+    return cursor - old_cursor;
+}
+
 // =================================================================================================
 // Macro implementations
 //
@@ -232,6 +246,13 @@ static uint64_t update_util_base_reg(int section_id, uint8_t *dest, uint64_t cur
 
 // MEASUREMENT_START and MEASUREMENT_END -----------------------------------------------------------
 // Prime+Probe variants
+static inline size_t start_macro_prime_probe(macro_args_t /*args*/, uint8_t *dest)
+{
+    size_t cursor = 0;
+    cursor += load_l1d_geometry(dest, cursor);
+    return cursor;
+}
+
 static void __attribute__((noipa)) body_macro_prime(void)
 {
     asm volatile(".quad " xstr(MACRO_START));
@@ -352,6 +373,15 @@ static inline size_t start_macro_fault_handler(macro_args_t args, uint8_t *dest)
     return cursor;
 }
 
+// FAULT_HANDLER_WITH_MEASUREMENT ------------------------------------------------------------------
+static inline size_t start_macro_fault_and_probe(macro_args_t args, uint8_t *dest)
+{
+    size_t cursor = 0;
+    cursor += start_macro_fault_handler(args, dest);
+    cursor += load_l1d_geometry(dest, cursor);
+    return cursor;
+}
+
 // MACRO_SWITCH ------------------------------------------------------------------------------------
 static inline size_t start_macro_switch(macro_args_t args, uint8_t *dest)
 {
@@ -375,18 +405,18 @@ static inline size_t start_macro_switch(macro_args_t args, uint8_t *dest)
 // =================================================================================================
 macro_descr_t macro_descriptors[] = {
     [TYPE_UNDEFINED] = {.start = NULL, .body = NULL},
-    [TYPE_PRIME] = {.start = NULL, .body = body_macro_prime},
-    [TYPE_FAST_PRIME] = {.start = NULL, .body = body_macro_fast_prime},
+    [TYPE_PRIME] = {.start = start_macro_prime_probe, .body = body_macro_prime},
+    [TYPE_FAST_PRIME] = {.start = start_macro_prime_probe, .body = body_macro_fast_prime},
     [TYPE_PARTIAL_PRIME] = {.start = NULL, .body = NULL},
     [TYPE_FAST_PARTIAL_PRIME] = {.start = NULL, .body = NULL},
-    [TYPE_PROBE] = {.start = NULL, .body = body_macro_probe},
+    [TYPE_PROBE] = {.start = start_macro_prime_probe, .body = body_macro_probe},
     [TYPE_FLUSH] = {.start = NULL, .body = body_macro_flush},
-    [TYPE_EVICT] = {.start = NULL, .body = body_macro_prime},
+    [TYPE_EVICT] = {.start = start_macro_prime_probe, .body = body_macro_prime},
     [TYPE_RELOAD] = {.start = NULL, .body = body_macro_reload},
     [TYPE_TSC_START] = {.start = NULL, .body = NULL},
     [TYPE_TSC_END] = {.start = NULL, .body = NULL},
     [TYPE_FAULT_HANDLER] = {.start = start_macro_fault_handler, .body = NULL},
-    [TYPE_FAULT_AND_PROBE] = {.start = start_macro_fault_handler, .body = body_macro_probe},
+    [TYPE_FAULT_AND_PROBE] = {.start = start_macro_fault_and_probe, .body = body_macro_probe},
     [TYPE_FAULT_AND_RELOAD] = {.start = start_macro_fault_handler, .body = body_macro_reload},
     [TYPE_FAULT_AND_TSC_END] = {.start = NULL, .body = NULL},
     [TYPE_SWITCH] = {.start = start_macro_switch, .body = NULL},

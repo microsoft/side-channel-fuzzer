@@ -106,6 +106,10 @@ Set 0 accessed          Set 24 accessed
 
 meaning that cache sets with IDs 0, 4, 24, 36, and 46 were accessed in this hardware trace.
 
+!!! note "CPUs with more than 64 cache sets"
+    The trace always has 64 positions. If the L1D cache has more sets (common on arm64), each
+    position covers all sets with the same ID modulo 64.
+
 
 !!! tip "Colors!"
     Enable `color: true` in the configuration file to improve readability of hardware trace visualizations.

@@ -10,7 +10,7 @@ from abc import ABC
 
 import sys
 import subprocess
-import os.path
+import os
 
 import numpy as np
 import numpy.typing as npt
@@ -269,8 +269,14 @@ class Executor(ABC):
         km_write("1" if self._enable_mismatch_check_mode else "0",
                  "/sys/rvzr_executor/enable_dbg_gpr_mode")
 
-        # write the test case to the kernel module
-        test_case.get_obj().save_rcbf('/sys/rvzr_executor/test_case')
+        # write the test case to the kernel module; the module specializes the test case for
+        # the CPU that loads it, so the loading has to happen on the CPU that executes it
+        affinity = os.sched_getaffinity(0)
+        os.sched_setaffinity(0, {CONF.executor_taskset})
+        try:
+            test_case.get_obj().save_rcbf('/sys/rvzr_executor/test_case')
+        finally:
+            os.sched_setaffinity(0, affinity)
         self._curr_test_case = test_case
 
         # reset the ignore list; as we are testing a new program now, the old ignore list is not

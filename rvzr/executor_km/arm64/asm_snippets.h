@@ -118,64 +118,24 @@
 /// ================================================================================================
 
 // clang-format off
-#if L1D_ASSOCIATIVITY == 2
+/// @brief Load every line of the cache set that contains BASE + OFFSET. The L1D geometry
+///        is taken from L1D_WAY_SIZE_REGISTER and L1D_WAYS_REGISTER. Every load depends on
+///        the previous one (through ACC), and the loop branch does not, so a mispredicted
+///        extra iteration is squashed before it can load a line
+// clobber: TMP, ACC, x16, nzcv
 #define PRIME_ONE_SET(BASE, OFFSET, TMP, ACC) \
-    "mov "TMP", "BASE" \n" \
-    "add "TMP", "TMP", "OFFSET" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n" \
-    "add "TMP", "TMP", #"xstr(L1D_CONFLICT_DISTANCE)" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n"
-#elif L1D_ASSOCIATIVITY == 4
-#define PRIME_ONE_SET(BASE, OFFSET, TMP, ACC) \
-    "mov "TMP", "BASE" \n" \
-    "add "TMP", "TMP", "OFFSET" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n" \
-    "add "TMP", "TMP", #"xstr(L1D_CONFLICT_DISTANCE)" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n" \
-    "add "TMP", "TMP", #"xstr(L1D_CONFLICT_DISTANCE)" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n" \
-    "add "TMP", "TMP", #"xstr(L1D_CONFLICT_DISTANCE)" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n"
-#elif L1D_ASSOCIATIVITY == 8
-#define PRIME_ONE_SET(BASE, OFFSET, TMP, ACC) \
-    "mov "TMP", "BASE" \n" \
-    "add "TMP", "TMP", "OFFSET" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n" \
-    "add "TMP", "TMP", #"xstr(L1D_CONFLICT_DISTANCE)" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n" \
-    "add "TMP", "TMP", #"xstr(L1D_CONFLICT_DISTANCE)" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n" \
-    "add "TMP", "TMP", #"xstr(L1D_CONFLICT_DISTANCE)" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n" \
-    "add "TMP", "TMP", #"xstr(L1D_CONFLICT_DISTANCE)" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n" \
-    "add "TMP", "TMP", #"xstr(L1D_CONFLICT_DISTANCE)" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n" \
-    "add "TMP", "TMP", #"xstr(L1D_CONFLICT_DISTANCE)" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n" \
-    "add "TMP", "TMP", #"xstr(L1D_CONFLICT_DISTANCE)" \n" \
-    "add "TMP", "TMP", "ACC" \n" \
-    "ldr "ACC", ["TMP"]\n"
-#else
-#error "Unsupported L1D_ASSOCIATIVITY"
-#endif
+    "add "TMP", "BASE", "OFFSET" \n" \
+    "mov x16, "L1D_WAYS_REGISTER" \n" \
+    "3: \n" \
+        "add "TMP", "TMP", "ACC" \n" \
+        "ldr "ACC", ["TMP"]\n" \
+        "add "TMP", "TMP", "L1D_WAY_SIZE_REGISTER" \n" \
+        "subs x16, x16, #1 \n" \
+        "b.ne 3b \n"
 // clang-format on
 
 /// @brief Prime part of the Prime+Probe attack
-// clobber: none
+// clobber: OFFSET, TMP, DEPENDENCY_REGISTER, REP_COUNTER, x16, nzcv
 // clang-format off
 #define PRIME(BASE, OFFSET, TMP, DEPENDENCY_REGISTER, REP_COUNTER, MAX_REPS) \
     SPEC_FENCE() \
@@ -187,7 +147,7 @@
             SPEC_FENCE() \
             PRIME_ONE_SET(BASE, OFFSET, TMP, DEPENDENCY_REGISTER) \
             "add "OFFSET", "OFFSET", #64 \n" \
-            "cmp "OFFSET", #"xstr(L1D_CONFLICT_DISTANCE)" \n" \
+            "cmp "OFFSET", "L1D_WAY_SIZE_REGISTER" \n" \
             "b.lt 2b \n" \
         "sub "REP_COUNTER", "REP_COUNTER", #1 \n" \
         "cmp "REP_COUNTER", xzr \n" \
@@ -195,14 +155,13 @@
     SPEC_FENCE()
 // clang-format on
 
-// clang-format off
 /// @brief Probe part of the Prime+Probe attack
-// clobber: none
+// clobber: OFFSET, DEPENDENCY_REGISTER, EVICT_COUNT, TMP, x16, nzcv
 // clang-format off
 #define PROBE(BASE, OFFSET, DEPENDENCY_REGISTER, EVICT_COUNT, TMP, TRACE) \
     "mov "TRACE", 0 \n" \
     "mov "DEPENDENCY_REGISTER", 0 \n" \
-    "mov "OFFSET", #"xstr(L1D_CONFLICT_DISTANCE)" \n" \
+    "mov "OFFSET", "L1D_WAY_SIZE_REGISTER" \n" \
     "sub "OFFSET", "OFFSET", #64 \n" \
     "1: \n" \
         SPEC_FENCE() \

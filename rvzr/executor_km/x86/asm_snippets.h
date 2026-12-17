@@ -198,105 +198,39 @@
 // =================================================================================================
 // L1D Prime+Probe
 // =================================================================================================
-// TODO: generate this code dynamically
-#if L1D_ASSOCIATIVITY == 2
-#define PRIME_ONE_SET(BASE, OFFSET, TMP)                 \
-        "mov "TMP", "OFFSET"                ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP"]        ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 4096] ; mfence \n"
+/// Size of an L1D way, in bytes; the macros support only this size (see check_l1d_geometry)
+#define L1D_WAY_SIZE 4096
 
-#define PROBE_ONE_SET(BASE, OFFSET)                  \
-        "mov rax, "OFFSET"                       \n" \
-        "add rax, ["BASE" + rax]        ; mfence \n" \
-        "add rax, ["BASE" + rax + 4096] ; mfence \n"
+/// @brief Load every line of the cache set that contains BASE + OFFSET. The number of ways
+///        is taken from L1D_WAYS_REGISTER. Every load depends on the previous one, and the
+///        loop branch does not, so a mispredicted extra iteration is squashed before it can
+///        load a line. The fence precedes the load so that the branch does not wait for it
+// clobber: TMP, WAY_COUNTER, flags
+#define PRIME_ONE_SET(BASE, OFFSET, TMP, WAY_COUNTER)           \
+        "mov "TMP", "OFFSET"                                \n" \
+        "mov "WAY_COUNTER", "L1D_WAYS_REGISTER"             \n" \
+        "4: mfence                                          \n" \
+        "   add "TMP", ["BASE" + "TMP"]                     \n" \
+        "   add "TMP", "xstr(L1D_WAY_SIZE)"                 \n" \
+        "dec "WAY_COUNTER"; jnz 4b                          \n" \
+        "mfence                                             \n"
 
-#elif L1D_ASSOCIATIVITY == 4
-#define PRIME_ONE_SET(BASE, OFFSET, TMP)                 \
-        "mov "TMP", "OFFSET"                ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP"]        ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 4096] ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 8192] ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 12288]; mfence \n"
-
-#define PROBE_ONE_SET(BASE, OFFSET)                  \
-        "mov rax, "OFFSET"                       \n" \
-        "add rax, ["BASE" + rax]        ; mfence \n" \
-        "add rax, ["BASE" + rax + 4096] ; mfence \n" \
-        "add rax, ["BASE" + rax + 8192] ; mfence \n" \
-        "add rax, ["BASE" + rax + 12288]; mfence \n"
-
-#elif L1D_ASSOCIATIVITY == 8
-#define PRIME_ONE_SET(BASE, OFFSET, TMP)                 \
-        "mov "TMP", "OFFSET"                ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP"]        ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 4096] ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 8192] ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 12288]; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 16384]; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 20480]; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 24576]; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 28672]; mfence \n"
-
-#define PROBE_ONE_SET(BASE, OFFSET)                  \
-        "mov rax, "OFFSET"                       \n" \
-        "add rax, ["BASE" + rax]        ; mfence \n" \
-        "add rax, ["BASE" + rax + 4096] ; mfence \n" \
-        "add rax, ["BASE" + rax + 8192] ; mfence \n" \
-        "add rax, ["BASE" + rax + 12288]; mfence \n" \
-        "add rax, ["BASE" + rax + 16384]; mfence \n" \
-        "add rax, ["BASE" + rax + 20480]; mfence \n" \
-        "add rax, ["BASE" + rax + 24576]; mfence \n" \
-        "add rax, ["BASE" + rax + 28672]; mfence \n"
-
-#elif L1D_ASSOCIATIVITY == 12
-#define PRIME_ONE_SET(BASE, OFFSET, TMP)                 \
-        "mov "TMP", "OFFSET"                ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP"]        ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 4096] ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 8192] ; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 12288]; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 16384]; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 20480]; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 24576]; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 28672]; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 32768]; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 36864]; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 40960]; mfence \n" \
-        "add "TMP", ["BASE" + "TMP" + 45056]; mfence \n"
-
-#define PROBE_ONE_SET(BASE, OFFSET)                  \
-        "mov rax, "OFFSET"                       \n" \
-        "add rax, ["BASE" + rax]        ; mfence \n" \
-        "add rax, ["BASE" + rax + 4096] ; mfence \n" \
-        "add rax, ["BASE" + rax + 8192] ; mfence \n" \
-        "add rax, ["BASE" + rax + 12288]; mfence \n" \
-        "add rax, ["BASE" + rax + 16384]; mfence \n" \
-        "add rax, ["BASE" + rax + 20480]; mfence \n" \
-        "add rax, ["BASE" + rax + 24576]; mfence \n" \
-        "add rax, ["BASE" + rax + 28672]; mfence \n" \
-        "add rax, ["BASE" + rax + 32768]; mfence \n" \
-        "add rax, ["BASE" + rax + 36864]; mfence \n" \
-        "add rax, ["BASE" + rax + 40960]; mfence \n" \
-        "add rax, ["BASE" + rax + 45056]; mfence \n"
-
-#else
-#error "Unexpected associativity"
-#endif
-
-// clobber: none
-#define PRIME(BASE, OFFSET, TMP, COUNTER, REPS)                 \
+/// @brief Prime part of the Prime+Probe attack
+// clobber: OFFSET, TMP, WAY_COUNTER, COUNTER, flags
+#define PRIME(BASE, OFFSET, TMP, WAY_COUNTER, COUNTER, REPS)    \
         "mfence                                             \n" \
         "mov "COUNTER", "REPS"                              \n" \
         "   1: mov "OFFSET", 0                              \n" \
         "       2: lfence                                   \n" \
-                PRIME_ONE_SET(BASE, OFFSET, TMP)                \
+                PRIME_ONE_SET(BASE, OFFSET, TMP, WAY_COUNTER)   \
         "       add "OFFSET", 64                            \n" \
-        "   cmp "OFFSET", 4096; jl 2b                       \n" \
+        "   cmp "OFFSET", "xstr(L1D_WAY_SIZE)"; jl 2b       \n" \
         "dec "COUNTER"; jnz 1b                              \n" \
         "mfence;                                            \n"
 
 
-// clobber: rax, rcx, rdx
+/// @brief Probe part of the Prime+Probe attack
+// clobber: OFFSET, TMP, rax, rcx, rdx, flags
 #define PROBE_INTEL(BASE, OFFSET, TMP, DEST)            \
         "xor "DEST", "DEST"                         \n" \
         "xor "OFFSET", "OFFSET"                     \n" \
@@ -304,10 +238,10 @@
         "   xor "TMP", "TMP"                        \n" \
             READ_ONE_PFC("0")                           \
         "   sub "TMP", rdx                          \n" \
-            PROBE_ONE_SET(BASE, OFFSET)                 \
+            PRIME_ONE_SET(BASE, OFFSET, "rax", "rcx")   \
             READ_ONE_PFC("0")                           \
         "   add "TMP", rdx                          \n" \
-        "   cmp "TMP", "xstr(L1D_ASSOCIATIVITY)"    \n" \
+        "   cmp "TMP", "L1D_WAYS_REGISTER"          \n" \
         "   jl 2f                                   \n" \
         "      shl "DEST", 1                        \n" \
         "      jmp 3f                               \n" \
@@ -316,9 +250,9 @@
         "      or "DEST", 1                         \n" \
         "   3:                                      \n" \
         "   add "OFFSET", 64                        \n" \
-        "cmp "OFFSET", 4096; jl 1b                  \n"
+        "cmp "OFFSET", "xstr(L1D_WAY_SIZE)"; jl 1b  \n"
 
-// clobber: rax, rcx, rdx
+// clobber: OFFSET, TMP, rax, rcx, rdx, flags
 #define PROBE_AMD(BASE, OFFSET, TMP, DEST)              \
         "xor "DEST", "DEST"                         \n" \
         "xor "OFFSET", "OFFSET"                     \n" \
@@ -326,7 +260,7 @@
         "   xor "TMP", "TMP"                        \n" \
             READ_ONE_PFC("0")                           \
         "   sub "TMP", rdx                          \n" \
-            PROBE_ONE_SET(BASE, OFFSET)                 \
+            PRIME_ONE_SET(BASE, OFFSET, "rax", "rcx")   \
             READ_ONE_PFC("0")                           \
         "   add "TMP", rdx                          \n" \
         "   cmp "TMP", 0; jg 2f                     \n" \
@@ -337,7 +271,7 @@
         "      or "DEST", 1                         \n" \
         "   3:                                      \n" \
         "   add "OFFSET", 64                        \n" \
-        "cmp "OFFSET", 4096; jl 1b                  \n"
+        "cmp "OFFSET", "xstr(L1D_WAY_SIZE)"; jl 1b  \n"
 
 #if VENDOR_ID == 1
 #define PROBE(BASE, OFFSET, TMP, DEST) PROBE_INTEL(BASE, OFFSET, TMP, DEST)
@@ -348,12 +282,13 @@
 // =================================================================================================
 // Partial Prime+Probe (P+P applied to a subset of L1D instead the whole cache)
 // =================================================================================================
-#define PRIME_PARTIAL(BASE, OFFSET, TMP, COUNTER, REPS)         \
+// clobber: OFFSET, TMP, WAY_COUNTER, COUNTER, flags
+#define PRIME_PARTIAL(BASE, OFFSET, TMP, WAY_COUNTER, COUNTER, REPS) \
         "mfence                                             \n" \
         "mov "COUNTER", "REPS"                              \n" \
         "   1: mov "OFFSET", 0                              \n" \
         "       2: lfence                                   \n" \
-                PRIME_ONE_SET(BASE, OFFSET, TMP)                \
+                PRIME_ONE_SET(BASE, OFFSET, TMP, WAY_COUNTER)   \
         "       add "OFFSET", 64                            \n" \
         "   cmp "OFFSET", 3840; jl 2b                       \n" \
         "dec "COUNTER"; jnz 1b                              \n" \

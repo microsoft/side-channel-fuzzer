@@ -11,7 +11,7 @@
 
 #include "sandbox_constants.h"
 
-#include "hardware_desc.h" // L1D_ASSOCIATIVITY
+#include "hardware_desc.h" // L1D_SIZE_KB
 #include "measurement.h"   // measurement_t
 
 // =================================================================================================

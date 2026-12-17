@@ -33,8 +33,8 @@ typedef enum {
 
 static int get_pfc_config_by_name(pfc_name_e pfc_name, struct pfc_config *config)
 {
-    uint64_t family = cpuinfo->x86;
-    uint64_t model = cpuinfo->x86_model;
+    uint64_t family = cpuinfo.kernel->x86;
+    uint64_t model = cpuinfo.kernel->x86_model;
 
     // most commonly, the fields cmask, any, edge, and inv are set to 0
     config->cmask = 0;
@@ -43,7 +43,7 @@ static int get_pfc_config_by_name(pfc_name_e pfc_name, struct pfc_config *config
     config->inv = 0;
 
     // Intel PMU
-    if (cpuinfo->x86_vendor == X86_VENDOR_INTEL) {
+    if (cpuinfo.kernel->x86_vendor == X86_VENDOR_INTEL) {
         switch (pfc_name) {
         case L1_HITS:
             //   MEM_LOAD_RETIRED.L1_HIT: Counts retired load instructions with at least one uop
@@ -92,7 +92,7 @@ static int get_pfc_config_by_name(pfc_name_e pfc_name, struct pfc_config *config
     }
 
     // AMD PMU
-    if (cpuinfo->x86_vendor == X86_VENDOR_AMD) {
+    if (cpuinfo.kernel->x86_vendor == X86_VENDOR_AMD) {
         switch (pfc_name) {
         case L1_HITS:
             switch (family) {
@@ -225,7 +225,7 @@ int pfc_configure(void)
     CHECK_ERR("pfc_configure");
 
     // #4: Interrupt detection
-    if (cpuinfo->x86_vendor == X86_VENDOR_INTEL) {
+    if (cpuinfo.kernel->x86_vendor == X86_VENDOR_INTEL) {
         err |= get_pfc_config_by_name(HW_INTERRUPTS_RECEIVED, &config);
         CHECK_ERR("pfc_configure");
         err |= pfc_write(4, &config, 1, 1);
@@ -233,7 +233,7 @@ int pfc_configure(void)
     }
 
     // #5: SMI monitoring
-    if (cpuinfo->x86_vendor == X86_VENDOR_AMD) {
+    if (cpuinfo.kernel->x86_vendor == X86_VENDOR_AMD) {
         err |= get_pfc_config_by_name(SMI_INTERRUPTS_RECEIVED, &config);
         CHECK_ERR("pfc_configure");
         err |= pfc_write(5, &config, 1, 1);

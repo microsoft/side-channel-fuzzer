@@ -19,6 +19,13 @@
 #define UTIL_BASE_REGISTER_   x21
 #define UTIL_BASE_REGISTER_ID 0x15
 
+/// L1D geometry of the current CPU; loaded at the start of every measurement macro that primes
+/// or probes the L1D, so that a test case cannot corrupt it
+#define L1D_WAY_SIZE_REGISTER    "x14" // size of a cache way, in bytes
+#define L1D_WAY_SIZE_REGISTER_ID 0xe
+#define L1D_WAYS_REGISTER        "x15" // number of ways
+#define L1D_WAYS_REGISTER_ID     0xf
+
 #define TMP_REG1    "x28"
 #define TMP_REG1_   x28
 #define TMP_REG1_ID 0x1c

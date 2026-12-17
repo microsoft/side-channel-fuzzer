@@ -1,4 +1,4 @@
-/// File: Symbolic names for pre-allocated registers; x86-64 version
+/// File: Symbolic names for reserved registers; x86-64 version
 ///
 // Copyright (C) Microsoft Corporation
 // SPDX-License-Identifier: MIT
@@ -37,6 +37,11 @@
 
 #define TMP_REG    "r11" // temporary register for various uses
 #define TMP_REG_ID (R11_REG_ID)
+
+/// Number of ways in the L1D of the current CPU; loaded at the start of every measurement macro
+/// that primes or probes the L1D, so that a test case cannot corrupt it. Shares r11 with TMP_REG
+#define L1D_WAYS_REGISTER    TMP_REG
+#define L1D_WAYS_REGISTER_ID TMP_REG_ID
 
 /// Performance counter registers
 #define PFC0 "r10"

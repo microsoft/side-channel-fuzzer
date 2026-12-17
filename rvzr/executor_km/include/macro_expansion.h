@@ -108,6 +108,7 @@ extern macro_descr_t macro_descriptors[];
 // =================================================================================================
 // Public interface
 // =================================================================================================
+int check_l1d_geometry(void);
 int expand_macro(tc_symbol_entry_t *macro, uint8_t *dest, uint8_t *macro_dest, size_t *macro_size);
 void set_main_prologue_size(size_t size);
 size_t get_main_prologue_size(void);
