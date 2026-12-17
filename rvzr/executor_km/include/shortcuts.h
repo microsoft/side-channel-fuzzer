@@ -213,7 +213,8 @@ static inline void native_page_invalidate(uint64_t hva)
 #elif defined(ARCH_ARM)
     hva >>= 12;
     hva &= 0xfffffffffffULL;
-    asm volatile("dsb ishst\n tlbi vale1is, %0\n dsb ish\n" ::"r"(hva) : "memory");
+    // invalidate for all ASIDs, as kernel mappings are non-global when KPTI is enabled
+    asm volatile("dsb ishst\n tlbi vaale1is, %0\n dsb ish\n isb\n" ::"r"(hva) : "memory");
 #endif
 }
 
