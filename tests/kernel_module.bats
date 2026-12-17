@@ -6,7 +6,7 @@ INPUT_META='\x00\x03\x00\x00\x00\x00\x00\x00''\x00\x00\x00\x00\x00\x00\x00\x00'
 
 setup() {
     # get the containing directory of this file
-    DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" >/dev/null 2>&1 && pwd)"
+    DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")" > /dev/null 2>&1 && pwd)"
     VENDOR="$(lscpu | grep Vendor | awk '{print $3}')"
     ARCH="$(lscpu | grep Architecture | awk '{print $2}')"
 }
@@ -28,12 +28,12 @@ function load_input() {
     local dest_file=$3
     local header="\x01\x00\x00\x00\x00\x00\x00\x00$(hex2bin32 $nruns)\x00\x00\x00\x00"
 
-    printf $header >$dest_file
-    printf $INPUT_META >>$dest_file
-    printf '%0.s\x00' $(seq 1 $INPUT_SIZE) >>$dest_file
+    printf $header > $dest_file
+    printf $INPUT_META >> $dest_file
+    printf '%0.s\x00' $(seq 1 $INPUT_SIZE) >> $dest_file
 
     if [ $create_only = false ]; then
-        cat $dest_file >/sys/rvzr_executor/inputs
+        cat $dest_file > /sys/rvzr_executor/inputs
         rm $dest_file
     fi
 }
@@ -50,19 +50,19 @@ function load_test_case() {
     fi
 
     if [ $create_only = false ]; then
-        cat $dest_file >/sys/rvzr_executor/test_case
+        cat $dest_file > /sys/rvzr_executor/test_case
         rm $dest_file
     fi
 }
 
 function set_default_config() {
-    echo "0" >/sys/rvzr_executor/enable_dbg_gpr_mode
-    echo "1" >/sys/rvzr_executor/enable_ssbp_patch
-    echo "0" >/sys/rvzr_executor/enable_prefetcher
+    echo "0" > /sys/rvzr_executor/enable_dbg_gpr_mode
+    echo "1" > /sys/rvzr_executor/enable_ssbp_patch
+    echo "0" > /sys/rvzr_executor/enable_prefetcher
 }
 
 @test "Executor: Loading a test case" {
-    printf "nop\n" >tmp.asm
+    printf "nop\n" > tmp.asm
     load_test_case true tmp.asm tmp.bin
 
     run bash -c 'cat tmp.bin > /sys/rvzr_executor/test_case'
@@ -95,7 +95,7 @@ function set_default_config() {
 }
 
 @test "Executor: Controlling warmups" {
-    echo "50" >/sys/rvzr_executor/warmups
+    echo "50" > /sys/rvzr_executor/warmups
     run cat /sys/rvzr_executor/warmups
     [[ "$output" -eq "50" ]]
 }
@@ -104,7 +104,7 @@ function set_default_config() {
     tmpasm=$(mktemp /tmp/revizor-test.XXXXXX.asm)
     tmpbin=$(mktemp /tmp/revizor-test.XXXXXX.o)
     tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
-    echo "nop" >$tmpasm
+    echo "nop" > $tmpasm
     load_test_case false $tmpasm $tmpbin
     load_input false 1 $tmpinput
 
@@ -131,16 +131,16 @@ function set_default_config() {
 
 @test "Executor: Hardware tracing with GPR" {
     set_default_config
-    echo "1" >/sys/rvzr_executor/enable_dbg_gpr_mode
+    echo "1" > /sys/rvzr_executor/enable_dbg_gpr_mode
 
     tmpasm=$(mktemp /tmp/revizor-test.XXXXXX.asm)
     tmpbin=$(mktemp /tmp/revizor-test.XXXXXX.o)
     tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
 
     if [ $ARCH == "x86_64" ]; then
-        echo "mov \$1, %rax; mov \$2, %rbx; mov \$3, %rcx; mov \$4, %rdx; mov \$5, %rsi; mov \$6, %rdi;" >$tmpasm
+        echo "mov \$1, %rax; mov \$2, %rbx; mov \$3, %rcx; mov \$4, %rdx; mov \$5, %rsi; mov \$6, %rdi;" > $tmpasm
     else
-        echo "mov x0, 1; mov x1, 2; mov x2, 3; mov x3, 4; mov x4, 5; mov x5, 6;" >$tmpasm
+        echo "mov x0, 1; mov x1, 2; mov x2, 3; mov x3, 4; mov x4, 5; mov x5, 6;" > $tmpasm
     fi
 
     load_test_case false $tmpasm $tmpbin
@@ -154,12 +154,12 @@ function set_default_config() {
 @test "Executor: Hardware tracing with P+P" {
     x86_only
     set_default_config
-    echo "P+P" >/sys/rvzr_executor/measurement_mode
+    echo "P+P" > /sys/rvzr_executor/measurement_mode
 
     tmpasm=$(mktemp /tmp/revizor-test.XXXXXX.asm)
     tmpbin=$(mktemp /tmp/revizor-test.XXXXXX.o)
     tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
-    echo "nop" >$tmpasm
+    echo "nop" > $tmpasm
     load_test_case false $tmpasm $tmpbin
     load_input false 1 $tmpinput
 
@@ -167,7 +167,7 @@ function set_default_config() {
     echo "Output: $output"
     [[ "$output" == *"9223372036854775808,"* ]]
 
-    echo "movq %r14, %rax; add \$512, %rax; movq (%rax), %rax" >$tmpasm
+    echo "movq %r14, %rax; add \$512, %rax; movq (%rax), %rax" > $tmpasm
     load_test_case false $tmpasm $tmpbin
     load_input false 1 $tmpinput
 
@@ -179,12 +179,12 @@ function set_default_config() {
 @test "Executor: Hardware tracing with F+R" {
     x86_only
     set_default_config
-    echo "F+R" >/sys/rvzr_executor/measurement_mode
+    echo "F+R" > /sys/rvzr_executor/measurement_mode
 
     tmpasm=$(mktemp /tmp/revizor-test.XXXXXX.asm)
     tmpbin=$(mktemp /tmp/revizor-test.XXXXXX.o)
     tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
-    echo "nop" >$tmpasm
+    echo "nop" > $tmpasm
     load_test_case false $tmpasm $tmpbin
     load_input false 1 $tmpinput
 
@@ -192,7 +192,7 @@ function set_default_config() {
     echo "Output: $output"
     [[ "$output" == *"9223372036854775808,"* ]]
 
-    echo "movq %r14, %rax; add \$512, %rax; movq (%rax), %rax" >$tmpasm
+    echo "movq %r14, %rax; add \$512, %rax; movq (%rax), %rax" > $tmpasm
     load_test_case false $tmpasm $tmpbin
     load_input false 1 $tmpinput
 
@@ -204,12 +204,12 @@ function set_default_config() {
 @test "Executor: Hardware tracing with E+R" {
     x86_only
     set_default_config
-    echo "E+R" >/sys/rvzr_executor/measurement_mode
+    echo "E+R" > /sys/rvzr_executor/measurement_mode
 
     tmpasm=$(mktemp /tmp/revizor-test.XXXXXX.asm)
     tmpbin=$(mktemp /tmp/revizor-test.XXXXXX.o)
     tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
-    echo "nop" >$tmpasm
+    echo "nop" > $tmpasm
     load_test_case false $tmpasm $tmpbin
     load_input false 1 $tmpinput
 
@@ -217,7 +217,7 @@ function set_default_config() {
     echo "Output: $output"
     [[ "$output" == *"9223372036854775808,"* ]]
 
-    echo "movq %r14, %rax; add \$512, %rax; movq (%rax), %rax" >$tmpasm
+    echo "movq %r14, %rax; add \$512, %rax; movq (%rax), %rax" > $tmpasm
     load_test_case false $tmpasm $tmpbin
     load_input false 1 $tmpinput
 
@@ -239,29 +239,29 @@ function set_default_config() {
     tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
     tmpresult=$(mktemp /tmp/revizor-test.XXXXXX.txt)
 
-    echo "movq (%r14), %rax" >$tmpasm
+    echo "movq (%r14), %rax" > $tmpasm
     load_test_case true "$tmpasm" "$tmpbin"
 
-    printf "\x01\x00\x00\x00\x00\x00\x00\x00$(hex2bin32 $nruns)\x00\x00\x00\x00" >/sys/rvzr_executor/inputs
-    printf $INPUT_META >>/sys/rvzr_executor/inputs
+    printf "\x01\x00\x00\x00\x00\x00\x00\x00$(hex2bin32 $nruns)\x00\x00\x00\x00" > /sys/rvzr_executor/inputs
+    printf $INPUT_META >> /sys/rvzr_executor/inputs
     dd if=/dev/zero of="$tmpinput" bs=$INPUT_SIZE count=$nruns status=none
-    cat $tmpinput >/sys/rvzr_executor/inputs
+    cat $tmpinput > /sys/rvzr_executor/inputs
 
     run cat /sys/rvzr_executor/inputs
     [[ "$output" -eq "1" ]]
 
     for mode in "P+P" "F+R" "E+R"; do
         # echo $mode
-        echo $mode >/sys/rvzr_executor/measurement_mode
-        cat "$tmpbin" >/sys/rvzr_executor/test_case
+        echo $mode > /sys/rvzr_executor/measurement_mode
+        cat "$tmpbin" > /sys/rvzr_executor/test_case
 
-        echo "" >$tmpresult
+        echo "" > $tmpresult
 
         # START=$(date +%s.%N)
         while true; do
             run taskset -c 0 cat /sys/rvzr_executor/trace
             [ "$status" -eq 0 ]
-            echo "$output" >>$tmpresult
+            echo "$output" >> $tmpresult
             if [[ "$output" == *"done"* ]]; then
                 break
             fi
@@ -293,27 +293,27 @@ function set_default_config() {
     tmpinput=$(mktemp /tmp/revizor-test.XXXXXX.bin)
     tmpresult=$(mktemp /tmp/revizor-test.XXXXXX.txt)
 
-    echo "movq %r14, %rax; add \$512, %rax; movq \$128, (%rax)" >$tmpasm
+    echo "movq %r14, %rax; add \$512, %rax; movq \$128, (%rax)" > $tmpasm
     load_test_case true $tmpasm $tmpbin
 
-    printf "\x01\x00\x00\x00\x00\x00\x00\x00$(hex2bin32 $nruns)\x00\x00\x00\x00" >/sys/rvzr_executor/inputs
-    printf $INPUT_META >>/sys/rvzr_executor/inputs
+    printf "\x01\x00\x00\x00\x00\x00\x00\x00$(hex2bin32 $nruns)\x00\x00\x00\x00" > /sys/rvzr_executor/inputs
+    printf $INPUT_META >> /sys/rvzr_executor/inputs
     dd if=/dev/zero of="$tmpinput" bs=$INPUT_SIZE count=$nruns status=none
-    cat $tmpinput >/sys/rvzr_executor/inputs
+    cat $tmpinput > /sys/rvzr_executor/inputs
 
     mode="P+P"
-    echo $mode >/sys/rvzr_executor/measurement_mode
-    cat $tmpbin >/sys/rvzr_executor/test_case
+    echo $mode > /sys/rvzr_executor/measurement_mode
+    cat $tmpbin > /sys/rvzr_executor/test_case
 
     run cat /sys/rvzr_executor/inputs
     [[ "$output" -eq "1" ]]
 
-    echo "" >$tmpresult
+    echo "" > $tmpresult
 
     while true; do
         run taskset -c 0 cat /sys/rvzr_executor/trace
         [ "$status" -eq 0 ]
-        echo "$output" >>$tmpresult
+        echo "$output" >> $tmpresult
         if [[ "$output" == *"done"* ]]; then
             break
         fi

@@ -11,7 +11,7 @@ function setup() {
     VENDOR="$(lscpu | grep Vendor | awk '{print $3}')"
     ARCH="$(lscpu | grep Architecture | awk '{print $2}')"
 
-    PROJECT_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../" >/dev/null 2>&1 && pwd)"
+    PROJECT_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../" > /dev/null 2>&1 && pwd)"
 
     if [ "$ARCH" == "x86_64" ]; then
         ASM_DIR="$PROJECT_ROOT/tests/x86_tests/asm"
@@ -219,7 +219,7 @@ function arm_only() {
 
 @test "Detection [meltdown-type]: #PF-smap speculation" {
     intel_only
-    if ! grep "smap" /proc/cpuinfo >/dev/null; then
+    if ! grep "smap" /proc/cpuinfo > /dev/null; then
         skip
     fi
     # Note: an arch. violation is expected here if SMAP is disabled in the kernel
@@ -263,8 +263,8 @@ function arm_only() {
 
 @test "Feature: VMX/SVM" {
     x86_only
-    if cat /proc/cpuinfo | grep -e "vmx" -e "svm" >/dev/null; then
-        echo "1" >/sys/rvzr_executor/enable_hpa_gpa_collisions
+    if cat /proc/cpuinfo | grep -e "vmx" -e "svm" > /dev/null; then
+        echo "1" > /sys/rvzr_executor/enable_hpa_gpa_collisions
         assert_no_violation "$fuzz_opt -t $ASM_DIR/vm_switch.asm -c $CONF_DIR/vm-switch.yaml -i 20"
 
         # echo "Testing page table allocation..."
@@ -277,4 +277,3 @@ function arm_only() {
         skip
     fi
 }
-
