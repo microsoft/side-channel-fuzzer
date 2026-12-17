@@ -753,8 +753,8 @@ The following options are available for each actor:
         * `P+P` - prime and probe side-channel attack. The hardware traces contain the cache sets that were accessed during the execution of the test case.
         * `F+R` - flush and reload side-channel attack. The hardware traces contain the memory addresses that were accessed during the execution of the test case.
         * `E+R` - evict and reload side-channel attack. The hardware traces contain the cache sets that were accessed during the execution of the test case.
-        * `PP+P` - partial prime and probe (i.e., leave a subset of cache lines unprimed). The hardware traces contain the cache sets that were accessed during the execution of the test case.
-        * `TSC` - use `RDTSCP` instruction to measure the execution time of test cases. The hardware traces contain the execution time, in cycles.
+        * `PP+P` - partial prime and probe (i.e., leave a subset of cache lines unprimed; x86-64 only). The hardware traces contain the cache sets that were accessed during the execution of the test case.
+        * `TSC` - use `RDTSCP` instruction to measure the execution time of test cases (x86-64 only). The hardware traces contain the execution time, in cycles.
 
 #### `executor_warmups`
 
