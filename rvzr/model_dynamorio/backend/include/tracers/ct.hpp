@@ -34,3 +34,19 @@ class TracerCT : public TracerABC
     /// @return void
     void observe_mem_access(bool is_write, void *address, uint64_t size) override;
 };
+
+/// @brief CT tracer that also observes source operands of variable-latency instructions.
+/// Currently covers integer division.
+class TracerCTVariableLatency : public TracerCT
+{
+  public:
+    using TracerCT::TracerCT;
+
+    void observe_instruction(instr_obs_t instr, dr_mcontext_t *mc, void *dc,
+                             unsigned int spec_level) override;
+    void observe_mem_access(bool is_write, void *address, uint64_t size) override;
+
+  private:
+    bool in_division = false;
+    void record_value(uint64_t value);
+};

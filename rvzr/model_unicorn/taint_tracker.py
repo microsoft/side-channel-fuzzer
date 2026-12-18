@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from ..target_desc import UnicornTargetDesc
     from ..sandbox import BaseAddrTuple, DataAddr
 
-TAINTED_VALUE_TYPE = Literal["pc", "mem", "ld_val"]
+TAINTED_VALUE_TYPE = Literal["pc", "mem", "ld_val", "src_regs"]
 _ARCH_INITIAL_OBSERVATIONS_X86_64 = [
     "A", "B", "C", "D", "SI", "DI", "RSP", "CF", "PF", "AF", "ZF", "SF", "TF", "IF", "DF", "OF",
     "AC"
@@ -243,6 +243,12 @@ class UnicornTaintTracker:
         if value_type == "ld_val":
             for addr in self._instruction.src_mems:
                 self._pending_taint.add(addr)
+            return
+
+        # Taint the source registers of the instruction
+        if value_type == "src_regs":
+            for reg in self._instruction.src_regs:
+                self._pending_taint.add(reg)
             return
         assert_never(value_type)
 

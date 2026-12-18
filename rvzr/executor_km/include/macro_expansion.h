@@ -43,7 +43,10 @@ typedef enum {
     TYPE_FAST_PRIME,
     TYPE_PARTIAL_PRIME,
     TYPE_FAST_PARTIAL_PRIME,
+    TYPE_ROBUST_PRIME,
+    TYPE_FAST_ROBUST_PRIME,
     TYPE_PROBE,
+    TYPE_ROBUST_PROBE,
     TYPE_FLUSH,
     TYPE_EVICT,
     TYPE_RELOAD,
@@ -51,6 +54,7 @@ typedef enum {
     TYPE_TSC_END,
     TYPE_FAULT_HANDLER,
     TYPE_FAULT_AND_PROBE,
+    TYPE_FAULT_AND_ROBUST_PROBE,
     TYPE_FAULT_AND_RELOAD,
     TYPE_FAULT_AND_TSC_END,
     TYPE_SWITCH,
@@ -108,6 +112,7 @@ extern macro_descr_t macro_descriptors[];
 // =================================================================================================
 // Public interface
 // =================================================================================================
+int check_l1d_geometry(void);
 int expand_macro(tc_symbol_entry_t *macro, uint8_t *dest, uint8_t *macro_dest, size_t *macro_size);
 void set_main_prologue_size(size_t size);
 size_t get_main_prologue_size(void);

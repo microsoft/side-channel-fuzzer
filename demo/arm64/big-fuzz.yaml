@@ -1,7 +1,7 @@
 instruction_set: arm64
 
 # Model
-contract_observation_clause: ct
+contract_observation_clause: ct-variable-latency
 contract_execution_clause:
   - seq
   # - bpas
@@ -11,9 +11,6 @@ actors:
   - main:
     - data_properties:
       - present: true
-
-# Executor
-executor_mode: P+P
 
 # Program generator
 program_size: 64

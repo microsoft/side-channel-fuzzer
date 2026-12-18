@@ -75,7 +75,7 @@ bool enable_hpa_gpa_collisions = HPA_GPA_COLLISIONS_DEFAULT;
 measurement_mode_e measurement_mode = MEASUREMENT_MODE_DEFAULT;
 bool dbg_gpr_mode = DBG_GPR_MODE_DEFAULT;
 
-cpuinfo_t *cpuinfo = NULL;
+cpuinfo_t cpuinfo = {0};
 
 // =================================================================================================
 // Local declarations and definitions
@@ -87,6 +87,8 @@ bool inputs_ready = false;
 bool tc_ready = false;
 
 bool unfinished_call = false;
+
+static void update_cpuinfo(void);
 
 // =================================================================================================
 // SysFS interface to the module
@@ -286,14 +288,18 @@ static int check_test_case_compat(void)
 #endif
     }
     if (test_case->features.includes_vm_actors) {
-        if (cpuinfo->x86_vendor == X86_VENDOR_INTEL) {
+        if (cpuinfo.kernel->x86_vendor == X86_VENDOR_INTEL) {
             err = vmx_check_cpu_compatibility();
-        } else if (cpuinfo->x86_vendor == X86_VENDOR_AMD) {
+        } else if (cpuinfo.kernel->x86_vendor == X86_VENDOR_AMD) {
             err = svm_check_cpu_compatibility();
         }
         CHECK_ERR("vm_check_cpu_compatibility");
     }
 #endif
+
+    // the measurement macros are specialized for the L1D of this CPU
+    err = check_l1d_geometry();
+    CHECK_ERR("check_l1d_geometry");
 
     return err;
 }
@@ -309,6 +315,9 @@ static ssize_t test_case_store(struct kobject *kobj, struct kobj_attribute *attr
     if (!finished) {
         return consumed_bytes;
     }
+
+    // the test case is specialized for the CPU that loads it
+    update_cpuinfo();
 
     // check if the given test case can be executed on this CPU
     err = check_test_case_compat();
@@ -329,14 +338,14 @@ static ssize_t test_case_store(struct kobject *kobj, struct kobj_attribute *attr
 static ssize_t test_case_bin_read(struct file *file, struct kobject *kobj, bin_attr_t *bin_attr,
                                   char *to, loff_t pos, size_t count)
 {
-    loff_t max_pos = n_actors * sizeof(actor_code_t);
-    if (pos > max_pos)
+    // the code area is allocated and sized for n_actors only after a successful load
+    ASSERT(tc_ready, "test_case_bin_read");
+
+    loff_t size = n_actors * sizeof(actor_code_t);
+    if (pos >= size)
         return 0;
 
-    loff_t chunk_end = pos + PAGE_SIZE;
-    if (chunk_end > max_pos)
-        chunk_end = max_pos;
-    count = chunk_end - pos;
+    count = min_t(size_t, count, size - pos);
     memcpy(to, &loaded_test_case_entry[pos], count);
     return count;
 }
@@ -421,23 +430,19 @@ static ssize_t enable_hpa_gpa_collisions_store(struct kobject *kobj, struct kobj
 static ssize_t measurement_mode_store(struct kobject *kobj, struct kobj_attribute *attr,
                                       const char *buf, size_t count)
 {
-    switch (buf[0]) {
-    case 'P':
-        if (buf[1] == '+')
-            measurement_mode = PRIME_PROBE;
-        else
-            measurement_mode = PARTIAL_PRIME_PROBE;
-        break;
-    case 'F':
+    if (sysfs_streq(buf, "P+P")) {
+        measurement_mode = PRIME_PROBE;
+    } else if (sysfs_streq(buf, "PP+P")) {
+        measurement_mode = PARTIAL_PRIME_PROBE;
+    } else if (sysfs_streq(buf, "RP+P")) {
+        measurement_mode = ROBUST_PRIME_PROBE;
+    } else if (sysfs_streq(buf, "F+R")) {
         measurement_mode = FLUSH_RELOAD;
-        break;
-    case 'E':
+    } else if (sysfs_streq(buf, "E+R")) {
         measurement_mode = EVICT_RELOAD;
-        break;
-    case 'T':
+    } else if (sysfs_streq(buf, "TSC")) {
         measurement_mode = TSC;
-        break;
-    default:
+    } else {
         PRINT_ERRS("measurement_mode_store", "Invalid measurement mode\n");
         return -1;
     }
@@ -461,6 +466,9 @@ static ssize_t enable_quick_and_dirty_mode(struct kobject *kobj, struct kobj_att
         case PARTIAL_PRIME_PROBE:
             measurement_mode = FAST_PARTIAL_PRIME_PROBE;
             break;
+        case ROBUST_PRIME_PROBE:
+            measurement_mode = FAST_ROBUST_PRIME_PROBE;
+            break;
         default:
             break;
         }
@@ -472,6 +480,9 @@ static ssize_t enable_quick_and_dirty_mode(struct kobject *kobj, struct kobj_att
             break;
         case FAST_PARTIAL_PRIME_PROBE:
             measurement_mode = PARTIAL_PRIME_PROBE;
+            break;
+        case FAST_ROBUST_PRIME_PROBE:
+            measurement_mode = ROBUST_PRIME_PROBE;
             break;
         default:
             break;
@@ -551,29 +562,79 @@ static ssize_t dbg_guest_page_tables_show(struct kobject *kobj, struct kobj_attr
 // Initialization and Memory Management
 // =================================================================================================
 
-/// @brief Get a description of the CPU
-/// @param void
-/// @return 0 on success, -1 on failure
-static inline cpuinfo_t *get_cpuinfo(void)
+/// @brief Read the L1D geometry of the current CPU
+/// @param[out] geometry L1D geometry; zeroed if the CPU does not enumerate it
+/// @return void
+static void get_l1d_geometry(l1d_geometry_t *geometry)
 {
-#if defined(ARCH_X86_64)
-    return &cpu_data(0);
-#elif defined(ARCH_ARM)
-    cpuinfo_t *cpuinfo = kmalloc(sizeof(cpuinfo_t), GFP_KERNEL);
-    if (!cpuinfo) {
-        return NULL;
-    }
+    *geometry = (l1d_geometry_t){0};
 
+#if defined(ARCH_X86_64)
+    // CPUID leaf that enumerates the caches; the format is the same for both vendors
+#if VENDOR_ID == VENDOR_INTEL_
+    const uint32_t leaf = 0x4;
+#elif VENDOR_ID == VENDOR_AMD_
+    const uint32_t leaf = 0x8000001d;
+#endif
+    if (cpuid_eax(leaf & 0x80000000) < leaf)
+        return;
+
+    for (uint32_t subleaf = 0;; subleaf++) {
+        uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0;
+        cpuid_count(leaf, subleaf, &eax, &ebx, &ecx, &edx);
+
+        // type 0 terminates the list of caches
+        uint32_t type = eax & 0x1f;
+        uint32_t level = (eax >> 5) & 0x7;
+        if (type == 0)
+            return;
+
+        // type 1 is a data cache
+        if (type != 1 || level != 1)
+            continue;
+
+        geometry->line_size = (ebx & 0xfff) + 1;
+        geometry->ways = ((ebx >> 22) & 0x3ff) + 1;
+        geometry->sets = (uint64_t)ecx + 1;
+        return;
+    }
+#elif defined(ARCH_ARM)
+    uint64_t ccsidr = 0;
+    uint64_t mmfr2 = 0;
+    write_msr("CSSELR_EL1", 0ULL); // select the L1 data cache
+    read_msr("CCSIDR_EL1", ccsidr);
+    read_msr("ID_AA64MMFR2_EL1", mmfr2);
+
+    // the layout of CCSIDR_EL1 depends on FEAT_CCIDX
+    bool has_ccidx = ((mmfr2 >> 20) & 0xf) != 0;
+    geometry->line_size = 1ULL << ((ccsidr & 0x7) + 4);
+    geometry->ways = (has_ccidx ? (ccsidr >> 3) & 0x1fffff : (ccsidr >> 3) & 0x3ff) + 1;
+    geometry->sets = (has_ccidx ? (ccsidr >> 32) & 0xffffff : (ccsidr >> 13) & 0x7fff) + 1;
+#endif
+}
+
+/// @brief Update the description of the CPU (cpuinfo) so that it describes the current CPU
+/// @param void
+/// @return void
+static void update_cpuinfo(void)
+{
+    // the whole description has to come from one CPU
+    get_cpu();
+
+#if defined(ARCH_X86_64)
+    cpuinfo.kernel = &cpu_data(smp_processor_id());
+#elif defined(ARCH_ARM)
     uint64_t midr_el1 = 0;
     asm volatile("MRS %0, MIDR_EL1" : "=r"(midr_el1));
-    cpuinfo->implementer = (midr_el1 >> 24) & 0xFF;
-    cpuinfo->variant = (midr_el1 >> 20) & 0xF;
-    cpuinfo->architecture = (midr_el1 >> 16) & 0xF;
-    cpuinfo->part = (midr_el1 >> 4) & 0xFFF;
-    cpuinfo->revision = midr_el1 & 0xF;
-
-    return cpuinfo;
+    cpuinfo.implementer = (midr_el1 >> 24) & 0xFF;
+    cpuinfo.variant = (midr_el1 >> 20) & 0xF;
+    cpuinfo.architecture = (midr_el1 >> 16) & 0xF;
+    cpuinfo.part = (midr_el1 >> 4) & 0xFFF;
+    cpuinfo.revision = midr_el1 & 0xF;
 #endif
+    get_l1d_geometry(&cpuinfo.l1d);
+
+    put_cpu();
 }
 
 /// @brief Check if the CPU supports the required features
@@ -583,19 +644,20 @@ static int check_cpu_compat(void)
 {
 #if defined(ARCH_X86_64)
     // Check CPU vendor
-    if (cpuinfo->x86_vendor != X86_VENDOR_INTEL && cpuinfo->x86_vendor != X86_VENDOR_AMD) {
+    if (cpuinfo.kernel->x86_vendor != X86_VENDOR_INTEL &&
+        cpuinfo.kernel->x86_vendor != X86_VENDOR_AMD) {
         printk(KERN_ERR "ERROR: rvzr_executor: This CPU vendor is not supported\n");
         return -1;
     }
 
     // Check that the CPU supports the required features
-    if (!cpu_has(cpuinfo, X86_FEATURE_AVX) || !cpu_has(cpuinfo, X86_FEATURE_MMX)) {
+    if (!cpu_has(cpuinfo.kernel, X86_FEATURE_AVX) || !cpu_has(cpuinfo.kernel, X86_FEATURE_MMX)) {
         printk(KERN_ERR "ERROR: rvzr_executor: Executor KM requires AVX\n");
         return -1;
     }
 
     // Check memory configuration
-    unsigned int phys_addr_width = cpuinfo->x86_phys_bits;
+    unsigned int phys_addr_width = cpuinfo.kernel->x86_phys_bits;
     if (phys_addr_width != PHYSICAL_WIDTH) {
         printk(KERN_ERR "rvzr_executor: ERROR: The width of physical addresses is %d instead of "
                         "expected %d\n",
@@ -613,11 +675,7 @@ static int __init executor_init(void)
     int err = 0;
 
     // Get CPU information and store in a global variable for future references
-    cpuinfo = get_cpuinfo();
-    if (!cpuinfo) {
-        printk(KERN_ERR "rvzr_executor: Failed to get CPU information\n");
-        return -ENOMEM;
-    }
+    update_cpuinfo();
 
     // Check if the CPU supports the required features
     if (check_cpu_compat() != 0) {
@@ -712,11 +770,6 @@ static void __exit executor_exit(void)
     free_vmx();
 #elif VENDOR_ID == VENDOR_AMD_
     free_svm();
-#endif
-
-#if defined(ARCH_ARM)
-    if (cpuinfo)
-        kfree(cpuinfo);
 #endif
 
     if (kobj_interface)

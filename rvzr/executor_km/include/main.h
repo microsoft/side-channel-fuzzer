@@ -16,6 +16,8 @@ typedef enum {
     PARTIAL_PRIME_PROBE,
     FAST_PRIME_PROBE,
     FAST_PARTIAL_PRIME_PROBE,
+    ROBUST_PRIME_PROBE,
+    FAST_ROBUST_PRIME_PROBE,
     FLUSH_RELOAD,
     EVICT_RELOAD,
     TSC,
@@ -40,6 +42,8 @@ extern bool enable_hpa_gpa_collisions;
 extern bool dbg_gpr_mode;
 #define DBG_GPR_MODE_DEFAULT false
 
-extern cpuinfo_t *cpuinfo; // cached result of cpu_data for CPU 0
+/// Description of the CPU that loaded the current test case (before the first test case is
+/// loaded, of the CPU that initialized the module); see update_cpuinfo in main.c
+extern cpuinfo_t cpuinfo;
 
 #endif // _RVZR_EXECUTOR_MAIN_H_

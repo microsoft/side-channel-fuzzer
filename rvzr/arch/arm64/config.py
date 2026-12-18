@@ -11,6 +11,8 @@ ARCH_CONF = ArchConf(
     isa="arm64",
     instruction_categories=("general-arithmetic", "general-dataxfer"),
     known_leak_groups=(),  # no known-leak groups are defined on arm64
+    # the hardware prefetchers often cannot be disabled on arm64 boards
+    executor_mode="RP+P",
     # in contrast to x86, on ARM64, we handle all fault types by default
     baseline_handled_faults=frozenset({"PF", "DE", "DB", "BP", "BR", "UD", "GP"}),
     # FIXME: these fault classes mirror x86; the mapping needs to be adapted for ARM64

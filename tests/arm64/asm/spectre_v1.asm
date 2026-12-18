@@ -25,6 +25,10 @@ add x1, x1, #1
 # reduce the entropy in x1
 and x1, x1, #0b1000000
 
+# an L1D miss right before the jump; in-order cores do not leak without it
+add x5, x20, #2048
+ldr x4, [x5]
+
 # misprediction
 cmp x1, #0
 b.eq .l1

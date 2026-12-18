@@ -82,8 +82,14 @@ function parse_args() {
 OVERALL_OK=true
 
 # List the files with uncommitted changes, as repo-root-relative paths
-# (staged + unstaged + untracked).
+# (staged + unstaged + untracked). Outside of a git work tree, the changes are
+# unknown, so every file is listed.
 function changed_files() {
+    if ! git rev-parse --is-inside-work-tree &> /dev/null; then
+        find . -type f -not -path '*/build/*' | sed 's|^\./||' | sort -u
+        return
+    fi
+
     {
         # Tracked changes (staged and unstaged), excluding deletions so that
         # removed files are not handed to clang-tidy (which would error on them).

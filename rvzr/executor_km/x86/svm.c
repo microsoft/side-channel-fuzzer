@@ -73,7 +73,7 @@ static void init_sys_seg(seg_t *seg, uint32_t type)
 /// @return 0 is compatible, -1 otherwise
 int svm_check_cpu_compatibility(void)
 {
-    ASSERT_MSG(cpu_has(cpuinfo, X86_FEATURE_SVM), "svm_check_cpu_compatibility",
+    ASSERT_MSG(cpu_has(cpuinfo.kernel, X86_FEATURE_SVM), "svm_check_cpu_compatibility",
                "SVM is not supported on this CPU");
 
     // Control registers

@@ -49,7 +49,7 @@ static inline void prologue(void)
 
         // sandbox->util->stored_rsp = sp
         "mov x0, sp\n"
-        "mov x1, #"xstr(STORED_RSP_OFFSET)"\n"
+        mov_imm_to_reg("x1", STORED_RSP_OFFSET)
         "add x1, "UTIL_BASE_REGISTER", x1\n"
         "str x0, [x1]\n"
 

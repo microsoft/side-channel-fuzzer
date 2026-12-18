@@ -374,6 +374,14 @@ void TaintTracker::taint(taint_entry_type_t value_type)
     case taint_entry_type_t::TAINT_ENTRY_EOT:
         // End of trace - do nothing
         break;
+    case taint_entry_type_t::TAINT_ENTRY_SRC_REGS:
+        pending_taint.insert(current_instruction->src_regs.begin(),
+                             current_instruction->src_regs.end());
+        break;
+    case taint_entry_type_t::TAINT_ENTRY_LOAD_VALUE:
+        pending_taint.insert(current_instruction->src_mems.begin(),
+                             current_instruction->src_mems.end());
+        break;
     }
 }
 

@@ -19,11 +19,12 @@ endif
 PHYSICAL_WIDTH = $(shell grep -m1 "bits physical," /proc/cpuinfo | awk '{print $$4}')
 
 # Cache configuration
-ifeq ($(shell ls /sys/devices/system/cpu/cpu0/cache/index0/ways_of_associativity 2>/dev/null),)
+# The L1D geometry is detected when a test case is loaded, and the build only has to reserve
+# enough memory for the largest L1D among the CPUs (they differ on hybrid and big.LITTLE systems)
+ifeq ($(shell ls /sys/devices/system/cpu/cpu0/cache/index0/size 2>/dev/null),)
 $(error "Cache info not found")
 endif
-L1D_ASSOCIATIVITY=$(shell cat /sys/devices/system/cpu/cpu0/cache/index0/ways_of_associativity)
-L1D_SIZE_KB=$(shell cat /sys/devices/system/cpu/cpu0/cache/index0/size | sed 's/[^0-9]*//g')
+L1D_SIZE_KB=$(shell cat /sys/devices/system/cpu/cpu*/cache/index0/size | sed 's/[^0-9]*//g' | sort -n | tail -n1)
 
 # Check if VMBUILD is required
 ifndef VMBUILD
@@ -74,7 +75,6 @@ COMMON_CFLAGS += -g -DDEBUG
 COMMON_CFLAGS += -DVENDOR_ID=$(VENDOR_ID)
 COMMON_CFLAGS += -DFORCE_SMAP_OFF
 COMMON_CFLAGS += -DPHYSICAL_WIDTH=$(PHYSICAL_WIDTH)
-COMMON_CFLAGS += -DL1D_ASSOCIATIVITY=$(L1D_ASSOCIATIVITY)
 COMMON_CFLAGS += -DL1D_SIZE_KB=$(L1D_SIZE_KB)
 
 ifeq ($(VENDOR_ID), 1)
@@ -93,7 +93,7 @@ ccflags-y += $(COMMON_CFLAGS)
 
 COMMON_AFLAGS := -I$(src)/include
 COMMON_AFLAGS += -DVENDOR_ID=$(VENDOR_ID) -DPHYSICAL_WIDTH=$(PHYSICAL_WIDTH)
-COMMON_AFLAGS += -DL1D_ASSOCIATIVITY=$(L1D_ASSOCIATIVITY) -DL1D_SIZE_KB=$(L1D_SIZE_KB)
+COMMON_AFLAGS += -DL1D_SIZE_KB=$(L1D_SIZE_KB)
 
 # Set both EXTRA_AFLAGS (old kernels) and asflags-y (new kernels) for compatibility
 EXTRA_AFLAGS += $(COMMON_AFLAGS)
@@ -119,10 +119,10 @@ ifeq ($(is_vm_vendor), 'yes')
 	$(error ERROR: VM or WSL environment detected; use `make VMBUILD=1`)
 endif
 endif
-	make -C $(KDIR) M=$(PWD) -j modules 2>&1 | grep -vE $(GREP_FILTER)
+	make -C $(KDIR) M=$(CURDIR) -j modules 2>&1 | grep -vE $(GREP_FILTER)
 
 clean:
-	make -C $(KDIR) M=$(PWD) clean
+	make -C $(KDIR) M=$(CURDIR) clean
 
 install:
 	sudo insmod $(NAME).ko

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import abc
 from copy import deepcopy
-from math import log2
 
 from typing import TYPE_CHECKING, List, Final, Optional, Tuple
 
@@ -237,7 +236,7 @@ class DifferentialInputMinimizerPass(BaseInputMinimizationPass):
             #    * the block does not overlap with the next region
             block_size = min(block_size, region_size - addr)
             #    * the block size is a power of 2
-            block_size = 2**int(log2(block_size))
+            block_size = 1 << (block_size.bit_length() - 1)
             #    * i mod block_size == 0
             while block_size > 1 and addr % block_size != 0:
                 block_size //= 2

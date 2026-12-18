@@ -12,8 +12,8 @@ complete state with `snapshot()`/`restore()`.
 
 Every option is declared exactly once, as a typed class attribute of `Conf` whose value
 is the default and whose docstring describes it. Enumerated options take their allowed
-values from `_BASE_OPTION_VALUES` (extended with arch-specific entries), and
-`_X86_ONLY_OPTIONS` lists the arch-restricted ones. Architecture-dependent data --
+values from `_BASE_OPTION_VALUES` (extended with arch-specific entries).
+Architecture-dependent data --
 default instruction categories, known-leak groups, the actor template, fault mappings,
 and allowed-value extensions -- lives in the pure-data modules
 `rvzr.arch.{x86,arm64}.config`, each exporting one frozen `ArchConf` instance (the
@@ -123,6 +123,10 @@ _X86_ONLY_OPTIONS = frozenset({
 })
 """ Options that are rejected when the current ISA is not x86-64 """
 
+_ARCH_ONLY_EXECUTOR_MODES = {'RP+P': 'arm64', 'PP+P': 'x86-64', 'TSC': 'x86-64'}
+""" Values of `executor_mode` that are implemented on a single ISA, mapped to that ISA;
+    they are rejected when the current ISA differs """
+
 # Allowed values of the arch-independent enumerated options; the arch-dependent ones
 # ('suppress_known_leaks', 'faults_allowlist', 'actor_*') are added by
 # Conf.get_option_values() from the current ArchConf. Options without an entry accept
@@ -181,8 +185,9 @@ _BASE_OPTION_VALUES: Dict[str, List[str]] = {
         'ct-nonspecstore',
         'ctr',
         'arch',
-        'tct',
-        'tcto',
+        'ct-variable-latency',
+        'ct-cacheline',
+        'ct-cacheline-crossings',
         'ct-ni',
     ],
     'model_backend': ['dummy', 'unicorn', 'dynamorio'],
@@ -192,6 +197,7 @@ _BASE_OPTION_VALUES: Dict[str, List[str]] = {
         'F+R',
         'E+R',
         'PP+P',
+        'RP+P',
         'TSC',
         # 'GPR' is intentionally left out; it is enabled via the mismatch-check mode
     ],
@@ -442,6 +448,7 @@ class Conf:
         self._arch = arch
         self.instruction_categories = list(arch.instruction_categories)
         self.suppress_known_leaks = list(arch.known_leak_groups)
+        self.executor_mode = arch.executor_mode
         self._actors = {'main': self.get_actor_template()}
 
     # ==============================================================================================
@@ -462,6 +469,14 @@ class Conf:
                 option=name)
 
         self._check_type(name, value)
+
+        if name == 'executor_mode':
+            required_isa = _ARCH_ONLY_EXECUTOR_MODES.get(cast(str, value))
+            if required_isa is not None and required_isa != self.instruction_set:
+                raise ConfigException(
+                    f"`{value}` is {required_isa}-only, but the instruction set is "
+                    f"`{self.instruction_set}`",
+                    option=name)
 
         allowed = self.get_option_values().get(name)
         if allowed is not None:

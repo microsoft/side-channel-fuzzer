@@ -109,7 +109,7 @@ function collect_files() {
             case "$f" in
             *.py) py_files+=("$f") ;;
             *.c | *.h | *.cpp | *.hpp) c_files+=("$f") ;;
-            *.sh | *.bash) sh_files+=("$f") ;;
+            *.sh | *.bash | *.bats) sh_files+=("$f") ;;
             *) echo "Skipping unsupported file type: $f" >&2 ;;
             esac
         done
@@ -137,7 +137,8 @@ function collect_files() {
         [[ -d "$dir" ]] || continue
         while IFS= read -r -d '' f; do
             sh_files+=("$f")
-        done < <(find "$dir" \( -name '*.sh' -o -name '*.bash' \) -type f -print0 | sort -z)
+        done < <(find "$dir" \( -name '*.sh' -o -name '*.bash' -o -name '*.bats' \) -type f -print0 \
+            | sort -z)
     done
 }
 

@@ -118,8 +118,9 @@ static inline int disable_filtering(void)
 /// @brief Set perf events to the expected values
 /// Currently, the events are hardcoded to:
 ///   - counter 0: L1D_CACHE_REFILL
-///   - counter 1: INST_RETIRED
-///   - counter 2: INST_SPEC
+///   - counter 1: INST_SPEC
+///   - counter 2: INST_RETIRED
+/// All counters include the events in EL2, where the test case runs if the kernel runs there
 /// @param void
 /// @return 0 on success, -1 on failure
 static inline int configure_events(void)
@@ -133,10 +134,10 @@ static inline int configure_events(void)
     write_msr("PMXEVTYPER_EL0", (PMCCFILTR_NSH | EVENT_L1D_CACHE_REFILL));
 
     write_msr("PMSELR_EL0", 1);
-    write_msr("PMXEVTYPER_EL0", EVENT_INST_SPEC);
+    write_msr("PMXEVTYPER_EL0", (PMCCFILTR_NSH | EVENT_INST_SPEC));
 
     write_msr("PMSELR_EL0", 2);
-    write_msr("PMXEVTYPER_EL0", EVENT_INST_RETIRED);
+    write_msr("PMXEVTYPER_EL0", (PMCCFILTR_NSH | EVENT_INST_RETIRED));
 
     return 0;
 }

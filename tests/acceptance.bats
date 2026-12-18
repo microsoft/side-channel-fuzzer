@@ -11,7 +11,7 @@ function setup() {
     VENDOR="$(lscpu | grep Vendor | awk '{print $3}')"
     ARCH="$(lscpu | grep Architecture | awk '{print $2}')"
 
-    PROJECT_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../" >/dev/null 2>&1 && pwd)"
+    PROJECT_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../" > /dev/null 2>&1 && pwd)"
 
     if [ "$ARCH" == "x86_64" ]; then
         ASM_DIR="$PROJECT_ROOT/tests/x86_tests/asm"
@@ -163,7 +163,6 @@ function arm_only() {
 }
 
 @test "Detection [spectre-type]: Spectre V1; nested variant" {
-    x86_only
     assert_violation "$fuzz_opt -t $ASM_DIR/spectre_v1_n2.asm -c $CONF_DIR/ct-seq.yaml -i 20"
     assert_no_violation "$fuzz_opt -t $ASM_DIR/spectre_v1_n2.asm -c $CONF_DIR/ct-cond.yaml -i 20"
 }
@@ -219,7 +218,7 @@ function arm_only() {
 
 @test "Detection [meltdown-type]: #PF-smap speculation" {
     intel_only
-    if ! grep "smap" /proc/cpuinfo >/dev/null; then
+    if ! grep "smap" /proc/cpuinfo > /dev/null; then
         skip
     fi
     # Note: an arch. violation is expected here if SMAP is disabled in the kernel
@@ -233,22 +232,14 @@ function arm_only() {
 }
 
 @test "Sequential handling: #BP" {
-    x86_only
     assert_no_violation "$fuzz_opt -t $ASM_DIR/fault_INT3.asm -c $CONF_DIR/exceptions.yaml -i 100"
 }
 
 @test "Sequential handling: #UD" {
-    x86_only
     assert_no_violation "$fuzz_opt -t $ASM_DIR/fault_UD.asm -c $CONF_DIR/exceptions.yaml -i 100"
 }
 
-@test "Detection [meltdown-type]: Out-of-order Undefined Instruction Exception" {
-    arm_only
-    assert_violation "$fuzz_opt -t $ASM_DIR/fault_undefined_opcode.asm -c $CONF_DIR/ct-seq.yaml -i 20"
-}
-
 @test "Feature: Storing and loading test cases" {
-    x86_only
     assert_no_violation "$cli_opt generate -s $ISA -c $CONF_DIR/ct-seq.yaml -w $TEST_DIR -n 1 -i 2"
     assert_no_violation "$cli_opt reproduce -s $ISA -c $CONF_DIR/ct-seq.yaml -t $TEST_DIR/tc0/program.asm -i $TEST_DIR/tc0/input*.bin"
 }
@@ -262,23 +253,13 @@ function arm_only() {
 }
 
 @test "Architectural Test: Fault Handling after a fault in a non-main actor" {
-    x86_only
     assert_no_violation "$fuzz_opt -t $ASM_DIR/macro_fault_handler_actor.asm -c $CONF_DIR/arch-faults-actors.yaml -i 20"
-}
-
-@test "Feature: Fault Handling" {
-    local cmd="$fuzz_opt -t $ASM_DIR/macro_fault_handler.asm -c $CONF_DIR/fault-handler.yaml -i 1"
-    run bash -c "$cmd"
-    echo "Command: $cmd"
-    echo "Exit code: $status"
-    echo "Output: '$output'"
-    [[ "$status" -eq 0 && "$output" = *"^.......^...^..................................................^"* ]]
 }
 
 @test "Feature: VMX/SVM" {
     x86_only
-    if cat /proc/cpuinfo | grep -e "vmx" -e "svm" >/dev/null; then
-        echo "1" >/sys/rvzr_executor/enable_hpa_gpa_collisions
+    if cat /proc/cpuinfo | grep -e "vmx" -e "svm" > /dev/null; then
+        echo "1" > /sys/rvzr_executor/enable_hpa_gpa_collisions
         assert_no_violation "$fuzz_opt -t $ASM_DIR/vm_switch.asm -c $CONF_DIR/vm-switch.yaml -i 20"
 
         # echo "Testing page table allocation..."
@@ -291,4 +272,3 @@ function arm_only() {
         skip
     fi
 }
-

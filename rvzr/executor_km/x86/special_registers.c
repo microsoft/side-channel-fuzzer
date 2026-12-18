@@ -105,15 +105,15 @@ static int set_msrs_for_svm(void)
 
 static int get_ssbp_patch_msr_ctrls(uint64_t *msr_id, uint64_t *msr_mask)
 {
-    if (cpu_has(cpuinfo, X86_FEATURE_MSR_SPEC_CTRL)) {
+    if (cpu_has(cpuinfo.kernel, X86_FEATURE_MSR_SPEC_CTRL)) {
         *msr_id = MSR_IA32_SPEC_CTRL;
         *msr_mask = SPEC_CTRL_SSBD;
-    } else if (cpu_has(cpuinfo, X86_FEATURE_VIRT_SSBD)) {
+    } else if (cpu_has(cpuinfo.kernel, X86_FEATURE_VIRT_SSBD)) {
         *msr_id = MSR_AMD64_VIRT_SPEC_CTRL;
         *msr_mask = SPEC_CTRL_SSBD;
-    } else if (cpu_has(cpuinfo, X86_FEATURE_LS_CFG_SSBD)) {
+    } else if (cpu_has(cpuinfo.kernel, X86_FEATURE_LS_CFG_SSBD)) {
         *msr_id = MSR_AMD64_LS_CFG;
-        switch (cpuinfo->x86) {
+        switch (cpuinfo.kernel->x86) {
         case 0x15:
             *msr_mask = 1ULL << 54;
             break;
@@ -136,9 +136,9 @@ static int get_ssbp_patch_msr_ctrls(uint64_t *msr_id, uint64_t *msr_mask)
 
 static int get_prefetcher_msr_ctrls(uint64_t *msr_id, uint64_t *msr_mask)
 {
-    if (cpuinfo->x86_vendor == X86_VENDOR_INTEL) {
+    if (cpuinfo.kernel->x86_vendor == X86_VENDOR_INTEL) {
         *msr_id = MSR_MISC_FEATURE_CONTROL;
-        switch (cpuinfo->x86_model) {
+        switch (cpuinfo.kernel->x86_model) {
         case 0x97:
         case 0x9a:
         case 0xba:
@@ -150,8 +150,8 @@ static int get_prefetcher_msr_ctrls(uint64_t *msr_id, uint64_t *msr_mask)
             *msr_mask = 0b1111;
             break;
         }
-    } else if (cpuinfo->x86_vendor == X86_VENDOR_AMD) {
-        switch (cpuinfo->x86) {
+    } else if (cpuinfo.kernel->x86_vendor == X86_VENDOR_AMD) {
+        switch (cpuinfo.kernel->x86) {
         case 0x19:
             *msr_id = 0xc0000108;
             *msr_mask = 0b101111;
@@ -225,9 +225,9 @@ int set_special_registers(void)
     }
 
     if (test_case->features.includes_vm_actors) {
-        if (cpuinfo->x86_vendor == X86_VENDOR_INTEL) {
+        if (cpuinfo.kernel->x86_vendor == X86_VENDOR_INTEL) {
             err = set_msrs_for_vmx();
-        } else if (cpuinfo->x86_vendor == X86_VENDOR_AMD) {
+        } else if (cpuinfo.kernel->x86_vendor == X86_VENDOR_AMD) {
             err = set_msrs_for_svm();
         }
         CHECK_ERR("set_msrs_for_vm_actors");

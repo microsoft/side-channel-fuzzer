@@ -220,7 +220,7 @@ int vmx_check_cpu_compatibility(void)
     uint64_t msr_value = 0;
 
     // Check if VMX is supported
-    ASSERT_MSG(cpu_has(cpuinfo, X86_FEATURE_VMX), "vmx_check_cpu_compatibility",
+    ASSERT_MSG(cpu_has(cpuinfo.kernel, X86_FEATURE_VMX), "vmx_check_cpu_compatibility",
                "VMX is not supported on this CPU");
 
     // Control registers
