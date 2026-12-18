@@ -163,7 +163,6 @@ function arm_only() {
 }
 
 @test "Detection [spectre-type]: Spectre V1; nested variant" {
-    x86_only
     assert_violation "$fuzz_opt -t $ASM_DIR/spectre_v1_n2.asm -c $CONF_DIR/ct-seq.yaml -i 20"
     assert_no_violation "$fuzz_opt -t $ASM_DIR/spectre_v1_n2.asm -c $CONF_DIR/ct-cond.yaml -i 20"
 }
@@ -233,17 +232,14 @@ function arm_only() {
 }
 
 @test "Sequential handling: #BP" {
-    x86_only
     assert_no_violation "$fuzz_opt -t $ASM_DIR/fault_INT3.asm -c $CONF_DIR/exceptions.yaml -i 100"
 }
 
 @test "Sequential handling: #UD" {
-    x86_only
     assert_no_violation "$fuzz_opt -t $ASM_DIR/fault_UD.asm -c $CONF_DIR/exceptions.yaml -i 100"
 }
 
 @test "Feature: Storing and loading test cases" {
-    x86_only
     assert_no_violation "$cli_opt generate -s $ISA -c $CONF_DIR/ct-seq.yaml -w $TEST_DIR -n 1 -i 2"
     assert_no_violation "$cli_opt reproduce -s $ISA -c $CONF_DIR/ct-seq.yaml -t $TEST_DIR/tc0/program.asm -i $TEST_DIR/tc0/input*.bin"
 }
@@ -257,7 +253,6 @@ function arm_only() {
 }
 
 @test "Architectural Test: Fault Handling after a fault in a non-main actor" {
-    x86_only
     assert_no_violation "$fuzz_opt -t $ASM_DIR/macro_fault_handler_actor.asm -c $CONF_DIR/arch-faults-actors.yaml -i 20"
 }
 
