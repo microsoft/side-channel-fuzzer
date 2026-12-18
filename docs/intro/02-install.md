@@ -21,7 +21,7 @@ Testing from inside a VM is not supported.
 ### 2. Python Package
 
 The preferred installation method is using `pip` within a virtual environment.
-The python version must be 3.9 or later.
+The Python version must be 3.11 or later.
 
 ```bash
 sudo apt install python3 python3-venv python3-pip

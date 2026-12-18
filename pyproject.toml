@@ -7,7 +7,7 @@ name = "revizor-fuzzer"
 version = "2.1.0-dev"
 description = "A fuzzer to search for microarchitectural leaks in CPUs"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
