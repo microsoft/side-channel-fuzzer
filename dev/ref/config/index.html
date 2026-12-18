@@ -3905,7 +3905,7 @@ its properties are again a list of single-key entries:</p>
 </code></pre></div>
 </div>
 <div class="tabbed-block">
-<p><code>none</code> | <code>l1d</code> | <code>memory</code> | <code>pc</code> | <code>ct</code> | <code>loads+stores+pc</code> | <code>ct-nonspecstore</code> | <code>ctr</code> | <code>arch</code> | <code>tct</code> | <code>tcto</code> | <code>ct-ni</code></p>
+<p><code>none</code> | <code>l1d</code> | <code>memory</code> | <code>pc</code> | <code>ct</code> | <code>loads+stores+pc</code> | <code>ct-nonspecstore</code> | <code>ctr</code> | <code>arch</code> | <code>ct-variable-latency</code> | <code>ct-cacheline</code> | <code>ct-cacheline-crossings</code> | <code>ct-ni</code></p>
 </div>
 <div class="tabbed-block">
 <ul>
@@ -3917,8 +3917,14 @@ its properties are again a list of single-key entries:</p>
 <li><code>ct-nonspecstore</code> - the model observes the addresses of data accesses and the control flow, but does not observe the addresses of stores during speculation.</li>
 <li><code>ctr</code> - the model observes the addresses of data accesses and the control flow, as well as the values of the general-purpose registers.</li>
 <li><code>arch</code> - the model observes the addresses of data accesses and the control flow, as well as the values loaded from memory. This clause imitates the security guarantees provided by secure speculation mechanisms like STT.</li>
-<li><code>tct</code> (truncated constant time tracer) - the model observes address of the memory access and of the program counter at cache line granularity.</li>
-<li><code>tcto</code> (truncated constant time tracer with overflows) - the model address of the memory access and of the program counter at cache line granularity + observe cache line overflows.</li>
+<li><code>ct-variable-latency</code> - the model observes everything <code>ct</code> does, plus the values of
+  source operands for instructions with operand-dependent latency. Currently, only integer
+  division is covered (<code>div</code>/<code>idiv</code> on x86-64; <code>udiv</code>/<code>sdiv</code> on arm64). Supported by Unicorn
+  on x86-64 and arm64, and by DynamoRIO on x86-64.</li>
+<li><code>ct-cacheline</code> - the model observes memory access addresses and program counters at
+  cache-line granularity.</li>
+<li><code>ct-cacheline-crossings</code> - the model observes the same data as with <code>ct-cacheline</code>, plus
+  cache-line boundary crossings by memory accesses and instructions.</li>
 <li><code>ct-ni</code> - (only available in multi-actor context) when executing actors with <code>observer: false</code>, the model observes the same data as as with <code>ct</code>. When executing actors with <code>observer: true</code>, the model observes complete memory of the actor as well as their register values.</li>
 </ul>
 </div>
@@ -4016,7 +4022,7 @@ its properties are again a list of single-key entries:</p>
 <h4 id="executor_mode"><code>executor_mode</code></h4>
 <dl>
 <dd>
-<p><span class="inline-box" title="Default Value"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20a6 6 0 0 1-6-6c0-4 6-10.75 6-10.75S18 10 18 14a6 6 0 0 1-6 6"/></svg></span> <code>P+P</code></span> Method of collecting hardware traces in the executor. The method determines the contents of hardware traces.</p>
+<p><span class="inline-box" title="Default Value is Chosen Automatically Based on the Target CPU"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M8.75 8h6.5a.75.75 0 0 1 .75.75v6.5a.75.75 0 0 1-.75.75h-6.5a.75.75 0 0 1-.75-.75v-6.5A.75.75 0 0 1 8.75 8m.75 6.5h5v-5h-5Z"/><path d="M15.25 1a.75.75 0 0 1 .75.75V4h2.25c.966 0 1.75.784 1.75 1.75V8h2.25a.75.75 0 0 1 0 1.5H20v5h2.25a.75.75 0 0 1 0 1.5H20v2.25A1.75 1.75 0 0 1 18.25 20H16v2.25a.75.75 0 0 1-1.5 0V20h-5v2.25a.75.75 0 0 1-1.5 0V20H5.75A1.75 1.75 0 0 1 4 18.25V16H1.75a.75.75 0 0 1 0-1.5H4v-5H1.75a.75.75 0 0 1 0-1.5H4V5.75C4 4.784 4.784 4 5.75 4H8V1.75a.75.75 0 0 1 1.5 0V4h5V1.75a.75.75 0 0 1 .75-.75m3 17.5a.25.25 0 0 0 .25-.25V5.75a.25.25 0 0 0-.25-.25H5.75a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25Z"/></svg></span></span> Method of collecting hardware traces in the executor. The method determines the contents of hardware traces. The default is <code>P+P</code> on x86-64 and <code>RP+P</code> on arm64.</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="45:3"><input checked="checked" id="__tabbed_45_1" name="__tabbed_45" type="radio" /><input id="__tabbed_45_2" name="__tabbed_45" type="radio" /><input id="__tabbed_45_3" name="__tabbed_45" type="radio" /><div class="tabbed-labels"><label for="__tabbed_45_1">Syntax</label><label for="__tabbed_45_2">Available Options</label><label for="__tabbed_45_3">Options Explained</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
@@ -4024,15 +4030,16 @@ its properties are again a list of single-key entries:</p>
 </code></pre></div>
 </div>
 <div class="tabbed-block">
-<p><code>P+P</code> | <code>F+R</code> | <code>E+R</code> | <code>PP+P</code> | <code>TSC</code></p>
+<p><code>P+P</code> | <code>F+R</code> | <code>E+R</code> | <code>PP+P</code> | <code>RP+P</code> | <code>TSC</code></p>
 </div>
 <div class="tabbed-block">
 <ul>
 <li><code>P+P</code> - prime and probe side-channel attack. The hardware traces contain the cache sets that were accessed during the execution of the test case.</li>
 <li><code>F+R</code> - flush and reload side-channel attack. The hardware traces contain the memory addresses that were accessed during the execution of the test case.</li>
 <li><code>E+R</code> - evict and reload side-channel attack. The hardware traces contain the cache sets that were accessed during the execution of the test case.</li>
-<li><code>PP+P</code> - partial prime and probe (i.e., leave a subset of cache lines unprimed). The hardware traces contain the cache sets that were accessed during the execution of the test case.</li>
-<li><code>TSC</code> - use <code>RDTSCP</code> instruction to measure the execution time of test cases. The hardware traces contain the execution time, in cycles.</li>
+<li><code>PP+P</code> - partial prime and probe (i.e., leave a subset of cache lines unprimed; x86-64 only). The hardware traces contain the cache sets that were accessed during the execution of the test case.</li>
+<li><code>RP+P</code> - robust prime and probe, a <code>P+P</code> variant for use with hardware prefetchers enabled (arm64 only). It invalidates the L1D cache before priming and visits cache sets in a non-sequential order to prevent the measurement itself from triggering prefetchers. Prefetching caused by the test case remains visible in the traces, which have the same contents as with <code>P+P</code>.</li>
+<li><code>TSC</code> - use <code>RDTSCP</code> instruction to measure the execution time of test cases (x86-64 only). The hardware traces contain the execution time, in cycles.</li>
 </ul>
 </div>
 </div>

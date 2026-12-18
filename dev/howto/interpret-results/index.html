@@ -3055,6 +3055,11 @@
 <a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>Set 0 accessed          Set 24 accessed
 </code></pre></div>
 <p>meaning that cache sets with IDs 0, 4, 24, 36, and 46 were accessed in this hardware trace.</p>
+<div class="admonition note">
+<p class="admonition-title">CPUs with more than 64 cache sets</p>
+<p>The trace always has 64 positions. If the L1D cache has more sets (common on arm64), each
+position covers all sets with the same ID modulo 64.</p>
+</div>
 <div class="admonition tip">
 <p class="admonition-title">Colors!</p>
 <p>Enable <code>color: true</code> in the configuration file to improve readability of hardware trace visualizations.</p>

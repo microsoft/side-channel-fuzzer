@@ -2885,12 +2885,11 @@ Testing from inside a VM is not supported.</p>
 <p><strong>OS</strong>: The target machine has to be running Linux v4.15 or later.</p>
 <h3 id="2-python-package">2. Python Package</h3>
 <p>The preferred installation method is using <code>pip</code> within a virtual environment.
-The python version must be 3.9 or later.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>python3.9<span class="w"> </span>python3.9-venv
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>/usr/bin/python3.9<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>virtualenv
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>/usr/bin/python3.9<span class="w"> </span>-m<span class="w"> </span>virtualenv<span class="w"> </span>~/venv-revizor
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">source</span><span class="w"> </span>~/venv-revizor/bin/activate
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>pip<span class="w"> </span>install<span class="w"> </span>revizor-fuzzer
+The Python version must be 3.11 or later.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>python3<span class="w"> </span>python3-venv<span class="w"> </span>python3-pip
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>/usr/bin/python3<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>~/venv-revizor
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nb">source</span><span class="w"> </span>~/venv-revizor/bin/activate
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>pip<span class="w"> </span>install<span class="w"> </span>revizor-fuzzer
 </code></pre></div>
 <h3 id="3-executor">3. Executor</h3>
 <p>In addition to the Python package, you will need to build and install the executor, which is a kernel module.</p>

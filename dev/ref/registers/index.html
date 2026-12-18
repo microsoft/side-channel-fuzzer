@@ -1691,6 +1691,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Registers
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -1707,6 +1725,47 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#x86-64" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        x86-64
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#arm64" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        arm64
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -2870,11 +2929,12 @@
 
 <h1 id="register-allocation">Register Allocation</h1>
 <p>The test cases are executed in a sandboxed environment, where some of the registers are reserved for internal use, and some are available for use in the test cases.
-Below is a list of registers and their purpose.</p>
+Below is a list of registers and their purpose, for each supported architecture.</p>
 <div class="admonition info">
 <p class="admonition-title">Advanced Topic</p>
 <p>This is an advanced topic describing internal implementation details of Revizor. You are unlikely to need this information unless you are extending or modifying Revizor's core components.</p>
 </div>
+<h2 id="x86-64">x86-64</h2>
 <h4 id="r15"><code>R15</code></h4>
 <p>Contains the base address of the UTILITY area in the <a href="../sandbox/">sandbox</a>.</p>
 <p>If the test case does not enter a VM, the register value remains constant during the execution of the test cases.
@@ -2907,6 +2967,10 @@ If the difference between the readings is not 0, the kernel module will report a
 <p>Before entering the test case, the register is set to 0.
 When certain macros are executed (e.g., <code>set_k2u_target</code>), the register will contain temporary values.
 The register should not be used in the test case, as the temporary value may be consumed by latter macros.</p>
+<p>The measurement macros that prime or probe the L1D cache also use the register (under the name
+<code>L1D_WAYS_REGISTER</code>) to store the number of ways in the L1D cache of the CPU that executes
+the test case. The macros set the value at their start, so it does not have to be preserved
+between the macros.</p>
 <h4 id="r10-r9-r8"><code>R10, R9, R8</code></h4>
 <p>Stores the values of performance counters.
 <code>R10</code> stores the value of performance counter #1, <code>R9</code> stores the value of performance counter #2, and <code>R8</code> stores the value of performance counter #3.</p>
@@ -2920,6 +2984,66 @@ A special case are <code>rsp</code> and <code>rbp</code>, which can be used in t
 <p>Vector registers (<code>xmm0</code>-<code>xmm15</code>) are also available for use in the test cases.
 However, only <code>xmm0-xmm7</code> are initialized with input-based values, and the remaining registers are always zero-initialized.</p>
 <p>Large-size vector registers (<code>ymm</code> and <code>zmm</code>) are not supported.</p>
+<h2 id="arm64">arm64</h2>
+<h4 id="x21-util_base_register-constant-in-the-kernel-module"><code>x21</code> (<code>UTIL_BASE_REGISTER</code> constant in the kernel module)</h4>
+<p>Contains the base address of the UTILITY area in the <a href="../sandbox/">sandbox</a>.</p>
+<p>The register value remains constant during the execution of the test case.
+The <code>fault_handler</code> macro sets it again to the same value.</p>
+<p>The register is used by internal functions, such as the implementation of Prime+Probe.</p>
+<h4 id="x20-memory_base_register-constant-in-the-kernel-module"><code>x20</code> (<code>MEMORY_BASE_REGISTER</code> constant in the kernel module)</h4>
+<p>Contains the base address of the current actor's <a href="../sandbox/">sandbox</a> (namely, it points to the
+base of the actor's MAIN area).</p>
+<p>At the beginning of the test case execution, the register is set to the base address of the MAIN
+area of the first actor (actor <code>main</code>). The <code>switch</code> macro updates the register to point to the
+MAIN area of the target actor, and the <code>fault_handler</code> macro resets it to the MAIN area of
+actor <code>main</code>.</p>
+<p>The register is used in test cases as a part of the sandboxing mechanism: generated memory
+accesses are relative to the value stored in <code>x20</code>.</p>
+<h4 id="x13-htrace_register-constant-in-the-kernel-module"><code>x13</code> (<code>HTRACE_REGISTER</code> constant in the kernel module)</h4>
+<p>Contains the result of the hardware trace measurement.</p>
+<p>Before entering the test case, the register is set to 0.
+When a <code>measurement_end</code> macro is executed, the register is set to the resulting hardware trace.</p>
+<h4 id="x12-status_register-constant-in-the-kernel-module"><code>x12</code> (<code>STATUS_REGISTER</code> constant in the kernel module)</h4>
+<p>Contains a compressed status of the test case execution:</p>
+<p>Bits[0:7] contain a measurement status.
+At the beginning of the test case execution, the bits are set to 0.
+When <code>measurement_start</code> macro is executed, the bits are set to 1.
+When <code>measurement_end</code> macro is executed, the bits are set to 2.
+If the measurement status is not 2 at the end of the test case execution, the kernel module will
+report an error.</p>
+<p>Bits[8:63] are unused. The detection of SMI events is not implemented on arm64.</p>
+<h4 id="x14-x15-l1d_way_size_register-l1d_ways_register-constants-in-the-kernel-module"><code>x14</code>, <code>x15</code> (<code>L1D_WAY_SIZE_REGISTER</code>, <code>L1D_WAYS_REGISTER</code> constants in the kernel module)</h4>
+<p>Contain the geometry of the L1D cache of the CPU that executes the test case.
+<code>x14</code> stores the size of a cache way, in bytes, and <code>x15</code> stores the number of ways.</p>
+<p>Before entering the test case, the registers are set to 0.
+The measurement macros that prime or probe the L1D cache set the registers at their start,
+so the values do not have to be preserved between the macros.</p>
+<h4 id="x10-x9-x8"><code>x10</code>, <code>x9</code>, <code>x8</code></h4>
+<p>Store the values of performance counters.
+<code>x10</code> stores the value of performance counter #1, and <code>x9</code> stores the value of performance
+counter #2. <code>x8</code> is reserved for a third counter and always contains 0.</p>
+<p>Before entering the test case, the registers are set to 0.
+When a <code>measurement_start</code> macro is executed, the registers are set to the starting values.
+When a <code>measurement_end</code> macro is executed, the registers are updated with the final values of
+the measurements.</p>
+<h4 id="x16-x23-x28"><code>x16</code>, <code>x23</code>-<code>x28</code></h4>
+<p>The registers are used as temporary buffers by the macros.
+Their values are not preserved between the macros.</p>
+<h4 id="sp"><code>sp</code></h4>
+<p>At the beginning of the test case execution, the stack pointer is set to the value of the last
+general-purpose register in the input.
+The <code>switch</code> and <code>fault_handler</code> macros set it to offset 4088 of the MAIN area of the target
+actor and of actor <code>main</code>, respectively.</p>
+<h4 id="other-general-purpose-registers_1">Other General-Purpose Registers</h4>
+<p>The registers <code>x0</code>-<code>x5</code> and the flags (<code>nzcv</code>) are available for use in the test cases and can be
+modified freely. They are initialized with input-based values.</p>
+<p>The remaining registers (<code>x6</code>, <code>x7</code>, <code>x11</code>, <code>x17</code>-<code>x19</code>, <code>x22</code>, <code>x29</code>, <code>x30</code>) are reserved, and
+the program generator does not use them as operands (<code>x30</code> is still written implicitly by call
+instructions). <code>x6</code> and <code>x7</code> are used to load the initial values of the flags and of <code>sp</code> from
+the input, and still contain these values when the test case starts.</p>
+<h4 id="vector-registers_1">Vector Registers</h4>
+<p>Vector registers are not initialized by the executor, and the program generator does not use
+them.</p>
 
 
 
