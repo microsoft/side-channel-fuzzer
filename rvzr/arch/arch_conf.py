@@ -35,6 +35,9 @@ class ArchConf:
     """ Allowed values of the `suppress_known_leaks` option; also its default
         (all groups are suppressed by default) """
 
+    executor_mode: str
+    """ Default value of the `executor_mode` option """
+
     baseline_handled_faults: FrozenSet[str]
     """ Fault classes that the model and executor handle even with an empty
         `faults_allowlist` """

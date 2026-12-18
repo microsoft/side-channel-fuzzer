@@ -19,13 +19,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (previously silent).
 - A warning is printed when `instruction_allowlist` or `register_allowlist` re-enables an
   entry blocked by a built-in constraint.
+- Executor mode `RP+P` (robust Prime+Probe; arm64 only), which does not trigger the hardware
+  prefetchers. Intended for CPUs where the prefetchers cannot be disabled; it is the
+  default mode on arm64.
 
 ### Changed
 
 - The cache-line observation clauses have been renamed. Replace `tct` with `ct-cacheline`
   and `tcto` with `ct-cacheline-crossings` in existing configs. The old names are no longer
   accepted.
-- The executor modes that prime the L1D cache (`P+P`, `PP+P`, `E+R`) detect the L1D geometry
+- The executor modes that prime the L1D cache (`P+P`, `PP+P`, `E+R`, `RP+P`) detect the L1D geometry
   of the CPU selected by `executor_taskset`, instead of using the build-time geometry of
   CPU 0. On systems with heterogeneous cores (arm64 big.LITTLE, hybrid x86-64), the measurement
   now matches the L1D of the core that runs the test case. An unsupported geometry is reported

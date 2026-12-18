@@ -12,9 +12,6 @@ actors:
     - data_properties:
       - present: true
 
-# Executor
-executor_mode: P+P
-
 # Program generator
 program_size: 64
 avg_mem_accesses: 16

@@ -11,6 +11,7 @@ ARCH_CONF = ArchConf(
     isa="x86-64",
     instruction_categories=("BASE-BINARY", "BASE-BITBYTE", "BASE-COND_BR"),
     known_leak_groups=("fpvi", "div64"),
+    executor_mode="P+P",
     baseline_handled_faults=frozenset({"PF"}),
     fault_class_map={
         "div-by-zero": "DE",

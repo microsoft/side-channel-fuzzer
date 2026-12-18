@@ -741,19 +741,20 @@ The following options are available for each actor:
 
 #### `executor_mode`
 
-:   <span class="inline-box" title="Default Value">:material-water: `P+P`</span> Method of collecting hardware traces in the executor. The method determines the contents of hardware traces.
+:   <span class="inline-box" title="Default Value is Chosen Automatically Based on the Target CPU">:octicons-cpu-24:</span> Method of collecting hardware traces in the executor. The method determines the contents of hardware traces. The default is `P+P` on x86-64 and `RP+P` on arm64.
 
     === "Syntax"
         ```yaml
         executor_mode: <mode>
         ```
     === "Available Options"
-        `P+P` | `F+R` | `E+R` | `PP+P` | `TSC`
+        `P+P` | `F+R` | `E+R` | `PP+P` | `RP+P` | `TSC`
     === "Options Explained"
         * `P+P` - prime and probe side-channel attack. The hardware traces contain the cache sets that were accessed during the execution of the test case.
         * `F+R` - flush and reload side-channel attack. The hardware traces contain the memory addresses that were accessed during the execution of the test case.
         * `E+R` - evict and reload side-channel attack. The hardware traces contain the cache sets that were accessed during the execution of the test case.
         * `PP+P` - partial prime and probe (i.e., leave a subset of cache lines unprimed; x86-64 only). The hardware traces contain the cache sets that were accessed during the execution of the test case.
+        * `RP+P` - robust prime and probe, a `P+P` variant for use with hardware prefetchers enabled (arm64 only). It invalidates the L1D cache before priming and visits cache sets in a non-sequential order to prevent the measurement itself from triggering prefetchers. Prefetching caused by the test case remains visible in the traces, which have the same contents as with `P+P`.
         * `TSC` - use `RDTSCP` instruction to measure the execution time of test cases (x86-64 only). The hardware traces contain the execution time, in cycles.
 
 #### `executor_warmups`

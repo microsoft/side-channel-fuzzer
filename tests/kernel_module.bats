@@ -27,6 +27,12 @@ function x86_only() {
     fi
 }
 
+function arm_only() {
+    if [ "$ARCH" != "aarch64" ]; then
+        skip "ARM-only test"
+    fi
+}
+
 hex2bin32() {
     local v=$1
     printf "\\\x%02x" $((v & 255)) $((v >> 8 & 255)) $((v >> 16 & 255)) $((v >> 24 & 255))
@@ -229,6 +235,44 @@ function set_default_config() {
     run taskset -c 0 cat /sys/rvzr_executor/trace
     echo "Output: $output"
     [[ "$output" == *"9259400833873739776,"* ]]
+}
+
+@test "Executor: Hardware tracing with RP+P" {
+    arm_only
+    echo "RP+P" > /sys/rvzr_executor/measurement_mode
+
+    tmpasm=$TEST_DIR/tmp.asm
+    tmpbin=$TEST_DIR/tmp.o
+    tmpinput=$TEST_DIR/tmp.bin
+
+    # on big.LITTLE systems, the first and the last CPU typically have different L1D geometries
+    online_cpus=$(cat /sys/devices/system/cpu/online)
+    first_cpu=${online_cpus%%[-,]*}
+    last_cpu=${online_cpus##*[-,]}
+
+    echo "nop" > $tmpasm
+    load_test_case true $tmpasm $tmpbin
+
+    for cpu in $first_cpu $last_cpu; do
+        run taskset -c $cpu bash -c "cat $tmpbin > /sys/rvzr_executor/test_case"
+        [ "$status" -eq 0 ]
+        load_input false 1 $tmpinput
+        run taskset -c $cpu cat /sys/rvzr_executor/trace
+        echo "CPU $cpu: $output"
+        [[ "$output" == *"9223372036854775808,"* ]]
+    done
+
+    echo "add x0, x20, #512; ldr x0, [x0]" > $tmpasm
+    load_test_case true $tmpasm $tmpbin
+
+    for cpu in $first_cpu $last_cpu; do
+        run taskset -c $cpu bash -c "cat $tmpbin > /sys/rvzr_executor/test_case"
+        [ "$status" -eq 0 ]
+        load_input false 1 $tmpinput
+        run taskset -c $cpu cat /sys/rvzr_executor/trace
+        echo "CPU $cpu: $output"
+        [[ "$output" == *"9259400833873739776,"* ]]
+    done
 }
 
 @test "Executor: Noise Level" {

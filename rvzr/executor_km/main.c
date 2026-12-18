@@ -430,23 +430,19 @@ static ssize_t enable_hpa_gpa_collisions_store(struct kobject *kobj, struct kobj
 static ssize_t measurement_mode_store(struct kobject *kobj, struct kobj_attribute *attr,
                                       const char *buf, size_t count)
 {
-    switch (buf[0]) {
-    case 'P':
-        if (buf[1] == '+')
-            measurement_mode = PRIME_PROBE;
-        else
-            measurement_mode = PARTIAL_PRIME_PROBE;
-        break;
-    case 'F':
+    if (sysfs_streq(buf, "P+P")) {
+        measurement_mode = PRIME_PROBE;
+    } else if (sysfs_streq(buf, "PP+P")) {
+        measurement_mode = PARTIAL_PRIME_PROBE;
+    } else if (sysfs_streq(buf, "RP+P")) {
+        measurement_mode = ROBUST_PRIME_PROBE;
+    } else if (sysfs_streq(buf, "F+R")) {
         measurement_mode = FLUSH_RELOAD;
-        break;
-    case 'E':
+    } else if (sysfs_streq(buf, "E+R")) {
         measurement_mode = EVICT_RELOAD;
-        break;
-    case 'T':
+    } else if (sysfs_streq(buf, "TSC")) {
         measurement_mode = TSC;
-        break;
-    default:
+    } else {
         PRINT_ERRS("measurement_mode_store", "Invalid measurement mode\n");
         return -1;
     }
@@ -470,6 +466,9 @@ static ssize_t enable_quick_and_dirty_mode(struct kobject *kobj, struct kobj_att
         case PARTIAL_PRIME_PROBE:
             measurement_mode = FAST_PARTIAL_PRIME_PROBE;
             break;
+        case ROBUST_PRIME_PROBE:
+            measurement_mode = FAST_ROBUST_PRIME_PROBE;
+            break;
         default:
             break;
         }
@@ -481,6 +480,9 @@ static ssize_t enable_quick_and_dirty_mode(struct kobject *kobj, struct kobj_att
             break;
         case FAST_PARTIAL_PRIME_PROBE:
             measurement_mode = PARTIAL_PRIME_PROBE;
+            break;
+        case FAST_ROBUST_PRIME_PROBE:
+            measurement_mode = ROBUST_PRIME_PROBE;
             break;
         default:
             break;

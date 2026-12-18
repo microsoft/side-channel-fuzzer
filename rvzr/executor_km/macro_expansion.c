@@ -90,6 +90,12 @@ static macro_descr_t *get_macro_subtype_from_id(uint64_t macro_id)
         case FAST_PARTIAL_PRIME_PROBE:
             macro_subtype = TYPE_FAST_PARTIAL_PRIME;
             break;
+        case ROBUST_PRIME_PROBE:
+            macro_subtype = TYPE_ROBUST_PRIME;
+            break;
+        case FAST_ROBUST_PRIME_PROBE:
+            macro_subtype = TYPE_FAST_ROBUST_PRIME;
+            break;
         case FLUSH_RELOAD:
             macro_subtype = TYPE_FLUSH;
             break;
@@ -112,6 +118,10 @@ static macro_descr_t *get_macro_subtype_from_id(uint64_t macro_id)
         case FAST_PARTIAL_PRIME_PROBE:
             macro_subtype = TYPE_FAULT_AND_PROBE;
             break;
+        case ROBUST_PRIME_PROBE:
+        case FAST_ROBUST_PRIME_PROBE:
+            macro_subtype = TYPE_FAULT_AND_ROBUST_PROBE;
+            break;
         case FLUSH_RELOAD:
         case EVICT_RELOAD:
             macro_subtype = TYPE_FAULT_AND_RELOAD;
@@ -131,6 +141,10 @@ static macro_descr_t *get_macro_subtype_from_id(uint64_t macro_id)
         case PARTIAL_PRIME_PROBE:
         case FAST_PARTIAL_PRIME_PROBE:
             macro_subtype = TYPE_PROBE;
+            break;
+        case ROBUST_PRIME_PROBE:
+        case FAST_ROBUST_PRIME_PROBE:
+            macro_subtype = TYPE_ROBUST_PROBE;
             break;
         case FLUSH_RELOAD:
         case EVICT_RELOAD:

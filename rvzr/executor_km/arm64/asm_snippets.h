@@ -71,7 +71,7 @@
         READ_ONE_PFC("2", "x16") \
         "sub " PFC1 ", " PFC1 ", x16 \n"
 
-// clobber: rax, rcx, rdx
+// clobber: x16, PFC0, PFC1
 #define READ_PFC_END() \
         SPEC_FENCE() \
         READ_ONE_PFC("1", "x16") \
@@ -181,8 +181,95 @@
     SPEC_FENCE()
 // clang-format on
 
+/// ================================================================================================
+/// Robust Prime+Probe: prefetch-resistant Prime+Probe
+/// ================================================================================================
+
+/// @brief Clean and invalidate every line of the L1D cache. SET iterates over set << 6
+// clobber: SET, WAY, TMP, x16, nzcv
+// clang-format off
+#define FLUSH_L1D(SET, WAY, TMP) \
+    /* x16 = position of the way index in the operand of DC CISW */ \
+    "sub x16, "L1D_WAYS_REGISTER", #1 \n" \
+    "clz w16, w16 \n" \
+    "mov "SET", 0 \n" \
+    "1: \n" \
+        "mov "WAY", 0 \n" \
+        "2: \n" \
+            "lsl "TMP", "WAY", x16 \n" \
+            "orr "TMP", "TMP", "SET" \n" \
+            "dc cisw, "TMP" \n" \
+            "add "WAY", "WAY", #1 \n" \
+            "cmp "WAY", "L1D_WAYS_REGISTER" \n" \
+            "b.lt 2b \n" \
+        "add "SET", "SET", #64 \n" \
+        "cmp "SET", "L1D_WAY_SIZE_REGISTER" \n" \
+        "b.lt 1b \n" \
+    SPEC_FENCE()
+// clang-format on
+
+/// @brief Move OFFSET to the next cache set of a full-period LCG sequence: it starts at 0,
+///        visits every set once in a non-constant-stride order, and returns to 0
+// clobber: TMP
+// clang-format off
+#define NEXT_SET(OFFSET, TMP) \
+    "add "OFFSET", "OFFSET", "OFFSET", lsl #2 \n" \
+    "add "OFFSET", "OFFSET", #64 \n" \
+    "sub "TMP", "L1D_WAY_SIZE_REGISTER", #64 \n" \
+    "and "OFFSET", "OFFSET", "TMP" \n"
+// clang-format on
+
+/// @brief Prime part of the robust Prime+Probe. Loads into an emptied cache stick only
+///        from the third pass on, hence MAX_REPS must be at least 3
+// clobber: OFFSET, TMP, DEPENDENCY_REGISTER, REP_COUNTER, x16, nzcv
+// clang-format off
+#define ROBUST_PRIME(BASE, OFFSET, TMP, DEPENDENCY_REGISTER, REP_COUNTER, MAX_REPS) \
+    FLUSH_L1D(OFFSET, REP_COUNTER, TMP) \
+    "mov "REP_COUNTER", "MAX_REPS"\n" \
+    "1: \n" \
+        "mov "OFFSET", 0 \n" \
+        "mov "DEPENDENCY_REGISTER", 0 \n" \
+        "2: \n" \
+            SPEC_FENCE() \
+            PRIME_ONE_SET(BASE, OFFSET, TMP, DEPENDENCY_REGISTER) \
+            NEXT_SET(OFFSET, TMP) \
+            "cbnz "OFFSET", 2b \n" \
+        "sub "REP_COUNTER", "REP_COUNTER", #1 \n" \
+        "cmp "REP_COUNTER", xzr \n" \
+        "b.ne 1b \n" \
+    SPEC_FENCE()
+// clang-format on
+
+/// @brief Probe part of the robust Prime+Probe; produces the same trace layout as PROBE
+// clobber: OFFSET, DEPENDENCY_REGISTER, EVICT_COUNT, TMP, x16, nzcv
+// clang-format off
+#define ROBUST_PROBE(BASE, OFFSET, DEPENDENCY_REGISTER, EVICT_COUNT, TMP, TRACE) \
+    "mov "TRACE", 0 \n" \
+    "mov "DEPENDENCY_REGISTER", 0 \n" \
+    "mov "OFFSET", 0 \n" \
+    "1: \n" \
+        SPEC_FENCE() \
+        READ_ONE_PFC("0", EVICT_COUNT) \
+        SPEC_FENCE() \
+        PRIME_ONE_SET(BASE, OFFSET, TMP, DEPENDENCY_REGISTER) \
+        SPEC_FENCE() \
+        READ_ONE_PFC("0", TMP) \
+        "cmp "TMP", "EVICT_COUNT" \n" \
+        "b.eq 2f \n" \
+        /* TRACE |= 1 << (63 - set % 64) */ \
+        "  lsr "TMP", "OFFSET", #6 \n" \
+        "  mvn "TMP", "TMP" \n" \
+        "  mov "EVICT_COUNT", #1 \n" \
+        "  lsl "EVICT_COUNT", "EVICT_COUNT", "TMP" \n" \
+        "  orr "TRACE", "TRACE", "EVICT_COUNT" \n" \
+        "2: \n" \
+        NEXT_SET(OFFSET, TMP) \
+        "cbnz "OFFSET", 1b \n" \
+    SPEC_FENCE()
+// clang-format on
+
 /// @brief Flush part of the Flush+Reload
-// clobber: none
+// clobber: OFFSET, TMP, nzcv
 // clang-format off
 #define FLUSH(BASE, OFFSET, TMP) \
     "mov "OFFSET", #0 \n" \
@@ -196,7 +283,7 @@
 // clang-format on
 
 /// @brief Reload part of the Flush+Reload
-// clobber: none
+// clobber: OFFSET, TMP, EVICT_COUNT, nzcv
 // clang-format off
 #define RELOAD(BASE, OFFSET, TMP, EVICT_COUNT, TRACE) \
     "mov "OFFSET", 0 \n" \
