@@ -1,7 +1,7 @@
 instruction_set: arm64
 
 # Model
-contract_observation_clause: ct
+contract_observation_clause: ct-variable-latency
 contract_execution_clause:
   - seq
   # - bpas
