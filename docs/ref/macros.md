@@ -49,6 +49,8 @@ Control the start and end of hardware and contract trace collection.
 
 :   Ends hardware and contract trace collection. Instructions after this macro are executed but not included in the contract/hardware traces.
 
+:   On the executor, the macro has an effect only while a measurement is in progress. If it is reached before `measurement_start`, or again after the measurement has ended, it is skipped. A test case that never starts a measurement produces a corrupted measurement.
+
     === "Syntax"
         ```assembly
         .macro.measurement_end:

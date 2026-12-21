@@ -343,17 +343,17 @@ static void __attribute__((noipa)) body_macro_reload(void)
 // Time stamp counter
 static void __attribute__((noipa)) body_macro_tsc_start(void)
 {
+    // the counter is read last to keep the rest of the macro out of the measurement
     asm volatile(".quad " xstr(MACRO_START));
     asm_volatile_intel(""                                               //
                        MACRO_PROLOGUE()                                 //
+                       READ_PFC_START()                                 //
+                       SET_SR_STARTED()                                 //
                        "lfence; rdtsc; lfence\n"                        //
                        "shl rdx, 32\n"                                  //
                        "or rdx, rax\n"                                  //
                        "xor " HTRACE_REGISTER ", " HTRACE_REGISTER "\n" //
                        "sub " HTRACE_REGISTER ", rdx\n"                 //
-                       "lfence\n"                                       //
-                       READ_PFC_START()                                 //
-                       SET_SR_STARTED()                                 //
                        MACRO_EPILOGUE()                                 //
                        "lfence\n"                                       //
     );
@@ -362,17 +362,18 @@ static void __attribute__((noipa)) body_macro_tsc_start(void)
 
 static void __attribute__((noipa)) body_macro_tsc_end(void)
 {
+    // the counter is read first to keep the rest of the macro out of the measurement
     asm volatile(".quad " xstr(MACRO_START));
     // clang-format off
     asm_volatile_intel(""
                        "cmp " STATUS_REGISTER_8 ", "xstr(STATUS_STARTED)"\n"
                        "jne 97f\n"
                        MACRO_PROLOGUE()
-                       READ_PFC_END()
                        "lfence; rdtsc; lfence\n"
                        "shl rdx, 32\n"
                        "or rdx, rax\n"
                        "add " HTRACE_REGISTER ", rdx\n"
+                       READ_PFC_END()
                        SET_SR_ENDED()
                        MACRO_EPILOGUE()
                        "97:\n"

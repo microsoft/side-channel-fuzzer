@@ -289,7 +289,7 @@ static void __attribute__((noipa)) body_macro_probe(void)
 {
     // pseudocode:
     // tmp_reg6 = NZCV  // ensure that the macro doesn't corrupt flags
-    // if (status != STATUS_ENDED)  // ensure that macro is executed only once
+    // if (status == STATUS_STARTED)  // ensure that macro is executed once, after the start
     //    read_pfc_end()
     //    htrace_register = probe(sandbox->util.l1d_priming_area)
     //    status = STATUS_ENDED
@@ -298,8 +298,8 @@ static void __attribute__((noipa)) body_macro_probe(void)
     asm volatile(".quad " xstr(MACRO_START));
     asm volatile(""                                                                       //
                  "mrs " TMP_REG6 ", nzcv \n"                                              //
-                 TEST_SR_ENDED()                                                          //
-                 "b.eq 99f\n"                                                             //
+                 TEST_SR_STARTED()                                                        //
+                 "b.ne 99f\n"                                                             //
                  READ_PFC_END()                                                           //
                  "mov " TMP_REG1 ", " UTIL_BASE_REGISTER "\n"                             //
                  "add " TMP_REG1 ", " TMP_REG1 ", " xstr(L1D_PRIMING_OFFSET) "\n"         //
@@ -350,8 +350,8 @@ static void __attribute__((noipa)) body_macro_robust_probe(void)
     asm volatile(".quad " xstr(MACRO_START));
     asm volatile(""                                                               //
                  "mrs " TMP_REG6 ", nzcv \n"                                      //
-                 TEST_SR_ENDED()                                                  //
-                 "b.eq 99f\n"                                                     //
+                 TEST_SR_STARTED()                                                //
+                 "b.ne 99f\n"                                                     //
                  READ_PFC_END()                                                   //
                  "mov " TMP_REG1 ", " UTIL_BASE_REGISTER "\n"                     //
                  "add " TMP_REG1 ", " TMP_REG1 ", " xstr(L1D_PRIMING_OFFSET) "\n" //
@@ -385,7 +385,7 @@ static void __attribute__((noipa)) body_macro_reload(void)
 {
     // pseudocode:
     // tmp_reg6 = NZCV  // ensure that the macro doesn't corrupt flags
-    // if (status != STATUS_ENDED)  // ensure that macro is executed only once
+    // if (status == STATUS_STARTED)  // ensure that macro is executed once, after the start
     //    read_pfc_end()
     //    htrace_register = reload(sandbox->main)
     //    status = STATUS_ENDED
@@ -394,8 +394,8 @@ static void __attribute__((noipa)) body_macro_reload(void)
     asm volatile(".quad " xstr(MACRO_START));
     asm volatile(""                                                              //
                  "mrs " TMP_REG6 ", nzcv \n"                                     //
-                 TEST_SR_ENDED()                                                 //
-                 "b.eq 99f\n"                                                    //
+                 TEST_SR_STARTED()                                               //
+                 "b.ne 99f\n"                                                    //
                  READ_PFC_END()                                                  //
                  "mov " TMP_REG1 ", " MEMORY_BASE_REGISTER "\n"                  //
                  RELOAD(TMP_REG1, TMP_REG2, TMP_REG3, TMP_REG4, HTRACE_REGISTER) //
@@ -403,6 +403,38 @@ static void __attribute__((noipa)) body_macro_reload(void)
                  "99:\n"                                                         //
                  "msr nzcv, " TMP_REG6 "\n"                                      //
                  SPEC_FENCE()                                                    //
+    );
+    asm volatile(".quad " xstr(MACRO_END));
+}
+
+// Execution time, in core clock cycles as counted by the PMU cycle counter (PMCCNTR_EL0)
+static void __attribute__((noipa)) body_macro_tsc_start(void)
+{
+    // the counter is read last to keep the rest of the macro out of the measurement
+    asm volatile(".quad " xstr(MACRO_START));
+    asm volatile(""                                             //
+                 READ_PFC_START()                               //
+                 SET_SR_STARTED()                               //
+                 READ_MSR_START("pmccntr_el0", HTRACE_REGISTER) //
+                 SPEC_FENCE()                                   //
+    );
+    asm volatile(".quad " xstr(MACRO_END));
+}
+
+static void __attribute__((noipa)) body_macro_tsc_end(void)
+{
+    // the counter is read first to keep the rest of the macro out of the measurement
+    asm volatile(".quad " xstr(MACRO_START));
+    asm volatile(""                                           //
+                 "mrs " TMP_REG6 ", nzcv \n"                  //
+                 TEST_SR_STARTED()                            //
+                 "b.ne 99f\n"                                 //
+                 READ_MSR_END("pmccntr_el0", HTRACE_REGISTER) //
+                 READ_PFC_END()                               //
+                 SET_SR_ENDED()                               //
+                 "99:\n"                                      //
+                 "msr nzcv, " TMP_REG6 "\n"                   //
+                 SPEC_FENCE()                                 //
     );
     asm volatile(".quad " xstr(MACRO_END));
 }
@@ -470,14 +502,14 @@ macro_descr_t macro_descriptors[] = {
     [TYPE_FLUSH] = {.start = NULL, .body = body_macro_flush},
     [TYPE_EVICT] = {.start = start_macro_prime_probe, .body = body_macro_prime},
     [TYPE_RELOAD] = {.start = NULL, .body = body_macro_reload},
-    [TYPE_TSC_START] = {.start = NULL, .body = NULL},
-    [TYPE_TSC_END] = {.start = NULL, .body = NULL},
+    [TYPE_TSC_START] = {.start = NULL, .body = body_macro_tsc_start},
+    [TYPE_TSC_END] = {.start = NULL, .body = body_macro_tsc_end},
     [TYPE_FAULT_HANDLER] = {.start = start_macro_fault_handler, .body = NULL},
     [TYPE_FAULT_AND_PROBE] = {.start = start_macro_fault_and_probe, .body = body_macro_probe},
     [TYPE_FAULT_AND_ROBUST_PROBE] = {.start = start_macro_fault_and_probe,
                                      .body = body_macro_robust_probe},
     [TYPE_FAULT_AND_RELOAD] = {.start = start_macro_fault_handler, .body = body_macro_reload},
-    [TYPE_FAULT_AND_TSC_END] = {.start = NULL, .body = NULL},
+    [TYPE_FAULT_AND_TSC_END] = {.start = start_macro_fault_handler, .body = body_macro_tsc_end},
     [TYPE_SWITCH] = {.start = start_macro_switch, .body = NULL},
     [TYPE_SET_K2U_TARGET] = {.start = NULL, .body = NULL},
     [TYPE_SWITCH_K2U] = {.start = NULL, .body = NULL},

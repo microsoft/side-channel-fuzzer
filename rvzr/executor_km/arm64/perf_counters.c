@@ -11,32 +11,9 @@
 
 #include "perf_counters.h"
 #include "shortcuts.h"
+#include "special_register_index.h"
 
 #define REQUIRED_N_COUNTERS 3
-
-// =================================================================================================
-// Constants and event IDs
-
-// Performance Monitor Events
-#define EVENT_L1D_CACHE_REFILL 0x03
-#define EVENT_INST_RETIRED     0x08
-#define EVENT_INST_SPEC        0x1b
-
-// Perf counter controls
-#define PMCR_ENABLE           BIT_(0)
-#define PMCR_EVENT_CNTR_RESET BIT_(1)
-#define PMCR_CYCLE_CNTR_RESET BIT_(2)
-#define PMCR_DP               BIT_(5)
-#define PMCR_N_COUNTER_START  11
-#define PMCR_N_COUNTER_MASK   0b11111
-#define MDCR_HPME             BIT_(7)
-#define MDCR_HPMD             BIT_(17)
-#define PMCNTENSET_P0         BIT_(0)
-#define PMCNTENSET_P1         BIT_(1)
-#define PMCNTENSET_P2         BIT_(2)
-#define PMCNTENSET_C          BIT_(31)
-#define PMCCFILTR_NSH         BIT_(27)
-#define PMSELR_CYCLE_CNTR     0x1f
 
 // =================================================================================================
 // Private module-level functions
@@ -63,17 +40,6 @@ static inline int pmu_enable_el2(void)
     mdcr = mdcr | MDCR_HPME;    // set MDCR_EL2.HPME = 1
     mdcr = mdcr & (~MDCR_HPMD); // set MDCR_EL2.HPMD = 0
     write_msr("MDCR_EL2", mdcr);
-    return 0;
-}
-
-/// @brief Enable the Performance Monitoring Unit
-/// @param void
-/// @return 0 on success, -1 on failure
-static inline int pmu_enable(void)
-{
-    uint64_t pmcr = 0;
-    read_msr("PMCR_EL0", pmcr);
-    write_msr("PMCR_EL0", (pmcr | PMCR_ENABLE) & (~PMCR_DP));
     return 0;
 }
 
@@ -171,8 +137,7 @@ int pfc_configure(void)
     err = enable_all_counters();
     CHECK_ERR("enable_all_counters");
 
-    err = pmu_enable();
-    CHECK_ERR("pmu_enable");
+    // the PMU as a whole is enabled later, by set_special_registers
 
 #endif // VMBUILD
 

@@ -22,6 +22,50 @@
 static size_t main_prologue_size = 0;
 
 // =================================================================================================
+// Measurement modes
+// =================================================================================================
+/// Macro subtypes that implement the measurement macros in one measurement mode
+typedef struct {
+    macro_subtype_e start;
+    macro_subtype_e end;
+    macro_subtype_e fault_and_end;
+} measurement_macros_t;
+
+/// Implementation of the measurement macros in each measurement mode. Whether a mode is
+/// available on the current architecture is determined by macro_descriptors in <arch>/macros.c
+static const measurement_macros_t measurement_macros[N_MEASUREMENT_MODES] = {
+    [PRIME_PROBE] = {TYPE_PRIME, TYPE_PROBE, TYPE_FAULT_AND_PROBE},
+    [FAST_PRIME_PROBE] = {TYPE_FAST_PRIME, TYPE_PROBE, TYPE_FAULT_AND_PROBE},
+    [PARTIAL_PRIME_PROBE] = {TYPE_PARTIAL_PRIME, TYPE_PROBE, TYPE_FAULT_AND_PROBE},
+    [FAST_PARTIAL_PRIME_PROBE] = {TYPE_FAST_PARTIAL_PRIME, TYPE_PROBE, TYPE_FAULT_AND_PROBE},
+    [ROBUST_PRIME_PROBE] = {TYPE_ROBUST_PRIME, TYPE_ROBUST_PROBE, TYPE_FAULT_AND_ROBUST_PROBE},
+    [FAST_ROBUST_PRIME_PROBE] = {TYPE_FAST_ROBUST_PRIME, TYPE_ROBUST_PROBE,
+                                 TYPE_FAULT_AND_ROBUST_PROBE},
+    [FLUSH_RELOAD] = {TYPE_FLUSH, TYPE_RELOAD, TYPE_FAULT_AND_RELOAD},
+    [EVICT_RELOAD] = {TYPE_EVICT, TYPE_RELOAD, TYPE_FAULT_AND_RELOAD},
+    [TSC] = {TYPE_TSC_START, TYPE_TSC_END, TYPE_FAULT_AND_TSC_END},
+};
+
+/// Implementation of the macros that do not depend on the measurement mode
+static const macro_subtype_e macro_subtypes[] = {
+    [MACRO_FAULT_HANDLER] = TYPE_FAULT_HANDLER,
+    [MACRO_SWITCH] = TYPE_SWITCH,
+    [MACRO_SET_K2U_TARGET] = TYPE_SET_K2U_TARGET,
+    [MACRO_SWITCH_K2U] = TYPE_SWITCH_K2U,
+    [MACRO_SET_U2K_TARGET] = TYPE_SET_U2K_TARGET,
+    [MACRO_SWITCH_U2K] = TYPE_SWITCH_U2K,
+    [MACRO_SET_H2G_TARGET] = TYPE_SET_H2G_TARGET,
+    [MACRO_SWITCH_H2G] = TYPE_SWITCH_H2G,
+    [MACRO_SET_G2H_TARGET] = TYPE_SET_G2H_TARGET,
+    [MACRO_SWITCH_G2H] = TYPE_SWITCH_G2H,
+    [MACRO_LANDING_K2U] = TYPE_LANDING_K2U,
+    [MACRO_LANDING_U2K] = TYPE_LANDING_U2K,
+    [MACRO_LANDING_H2G] = TYPE_LANDING_H2G,
+    [MACRO_LANDING_G2H] = TYPE_LANDING_G2H,
+    [MACRO_SET_DATA_PERMISSIONS] = TYPE_SET_DATA_PERMISSIONS,
+};
+
+// =================================================================================================
 // L1D geometry
 // =================================================================================================
 /// @brief Check that the measurement macros can handle the L1D geometry of the current CPU
@@ -73,137 +117,20 @@ size_t get_main_prologue_size(void) { return main_prologue_size; }
 /// @return Pointer to the macro descriptor
 static macro_descr_t *get_macro_subtype_from_id(uint64_t macro_id)
 {
+    const measurement_macros_t *mode_macros = &measurement_macros[measurement_mode];
+
     // determine macro subtype
     macro_subtype_e macro_subtype = TYPE_UNDEFINED;
-    switch (macro_id) {
-    case MACRO_MEASUREMENT_START:
-        switch (measurement_mode) {
-        case PRIME_PROBE:
-            macro_subtype = TYPE_PRIME;
-            break;
-        case FAST_PRIME_PROBE:
-            macro_subtype = TYPE_FAST_PRIME;
-            break;
-        case PARTIAL_PRIME_PROBE:
-            macro_subtype = TYPE_PARTIAL_PRIME;
-            break;
-        case FAST_PARTIAL_PRIME_PROBE:
-            macro_subtype = TYPE_FAST_PARTIAL_PRIME;
-            break;
-        case ROBUST_PRIME_PROBE:
-            macro_subtype = TYPE_ROBUST_PRIME;
-            break;
-        case FAST_ROBUST_PRIME_PROBE:
-            macro_subtype = TYPE_FAST_ROBUST_PRIME;
-            break;
-        case FLUSH_RELOAD:
-            macro_subtype = TYPE_FLUSH;
-            break;
-        case EVICT_RELOAD:
-            macro_subtype = TYPE_EVICT;
-            break;
-        case TSC:
-            macro_subtype = TYPE_TSC_START;
-            break;
-        default:
-            PRINT_ERRS("get_macro_subtype_from_id", "misconfigured measurement_mode\n");
-            return NULL;
-        }
-        break;
-    case MACRO_FAULT_HANDLER_WITH_MEASUREMENT:
-        switch (measurement_mode) {
-        case PRIME_PROBE:
-        case FAST_PRIME_PROBE:
-        case PARTIAL_PRIME_PROBE:
-        case FAST_PARTIAL_PRIME_PROBE:
-            macro_subtype = TYPE_FAULT_AND_PROBE;
-            break;
-        case ROBUST_PRIME_PROBE:
-        case FAST_ROBUST_PRIME_PROBE:
-            macro_subtype = TYPE_FAULT_AND_ROBUST_PROBE;
-            break;
-        case FLUSH_RELOAD:
-        case EVICT_RELOAD:
-            macro_subtype = TYPE_FAULT_AND_RELOAD;
-            break;
-        case TSC:
-            macro_subtype = TYPE_FAULT_AND_TSC_END;
-            break;
-        default:
-            PRINT_ERRS("get_macro_subtype_from_id", "misconfigured measurement_mode\n");
-            return NULL;
-        }
-        break;
-    case MACRO_MEASUREMENT_END:
-        switch (measurement_mode) {
-        case PRIME_PROBE:
-        case FAST_PRIME_PROBE:
-        case PARTIAL_PRIME_PROBE:
-        case FAST_PARTIAL_PRIME_PROBE:
-            macro_subtype = TYPE_PROBE;
-            break;
-        case ROBUST_PRIME_PROBE:
-        case FAST_ROBUST_PRIME_PROBE:
-            macro_subtype = TYPE_ROBUST_PROBE;
-            break;
-        case FLUSH_RELOAD:
-        case EVICT_RELOAD:
-            macro_subtype = TYPE_RELOAD;
-            break;
-        case TSC:
-            macro_subtype = TYPE_TSC_END;
-            break;
-        default:
-            PRINT_ERRS("get_macro_subtype_from_id", "misconfigured measurement_mode\n");
-            return NULL;
-        }
-        break;
-    case MACRO_SWITCH_K2U:
-        macro_subtype = TYPE_SWITCH_K2U;
-        break;
-    case MACRO_SWITCH_U2K:
-        macro_subtype = TYPE_SWITCH_U2K;
-        break;
-    case MACRO_SWITCH_H2G:
-        macro_subtype = TYPE_SWITCH_H2G;
-        break;
-    case MACRO_SWITCH_G2H:
-        macro_subtype = TYPE_SWITCH_G2H;
-        break;
-    case MACRO_SET_H2G_TARGET:
-        macro_subtype = TYPE_SET_H2G_TARGET;
-        break;
-    case MACRO_SET_G2H_TARGET:
-        macro_subtype = TYPE_SET_G2H_TARGET;
-        break;
-    case MACRO_FAULT_HANDLER:
-        macro_subtype = TYPE_FAULT_HANDLER;
-        break;
-    case MACRO_SWITCH:
-        macro_subtype = TYPE_SWITCH;
-        break;
-    case MACRO_SET_K2U_TARGET:
-        macro_subtype = TYPE_SET_K2U_TARGET;
-        break;
-    case MACRO_SET_U2K_TARGET:
-        macro_subtype = TYPE_SET_U2K_TARGET;
-        break;
-    case MACRO_LANDING_K2U:
-        macro_subtype = TYPE_LANDING_K2U;
-        break;
-    case MACRO_LANDING_U2K:
-        macro_subtype = TYPE_LANDING_U2K;
-        break;
-    case MACRO_LANDING_H2G:
-        macro_subtype = TYPE_LANDING_H2G;
-        break;
-    case MACRO_LANDING_G2H:
-        macro_subtype = TYPE_LANDING_G2H;
-        break;
-    case MACRO_SET_DATA_PERMISSIONS:
-        macro_subtype = TYPE_SET_DATA_PERMISSIONS;
-        break;
-    default:
+    if (macro_id == MACRO_MEASUREMENT_START)
+        macro_subtype = mode_macros->start;
+    else if (macro_id == MACRO_MEASUREMENT_END)
+        macro_subtype = mode_macros->end;
+    else if (macro_id == MACRO_FAULT_HANDLER_WITH_MEASUREMENT)
+        macro_subtype = mode_macros->fault_and_end;
+    else if (macro_id < ARRAY_SIZE(macro_subtypes))
+        macro_subtype = macro_subtypes[macro_id];
+
+    if (macro_subtype == TYPE_UNDEFINED) {
         PRINT_ERRS("get_macro_subtype_from_id", "macro_id %llu is not valid\n", macro_id);
         return NULL;
     }

@@ -226,6 +226,11 @@ function arm_only() {
     assert_no_violation "$fuzz_opt -t $ASM_DIR/fault_load.asm -c $CONF_DIR/meltdown-verif.yaml -i 5"
 }
 
+@test "Detection [timing]: Input-dependent execution time with TSC" {
+    assert_violation "$fuzz_opt -t $ASM_DIR/tsc_branch.asm -c $CONF_DIR/tsc-memory-seq.yaml -i 20"
+    assert_no_violation "$fuzz_opt -t $ASM_DIR/tsc_const.asm -c $CONF_DIR/tsc-memory-seq.yaml -i 20"
+}
+
 @test "Sequential handling: #DB-instruction" {
     x86_only
     assert_no_violation "$fuzz_opt -t $ASM_DIR/fault_INT1.asm -c $CONF_DIR/exceptions.yaml -i 100"

@@ -1,0 +1,9 @@
+file: !include common.yaml
+
+executor_mode: TSC
+
+# the memory clause does not expose the program counter, so the contract traces do not
+# depend on the executed path
+contract_observation_clause: memory
+contract_execution_clause:
+  - seq

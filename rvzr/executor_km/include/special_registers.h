@@ -31,6 +31,7 @@ typedef struct {
     uint64_t sp_el0;
     uint64_t sp_el1;
     uint64_t elr_el1;
+    uint64_t pmcr_el0;
 #endif
 } __attribute__((packed)) special_registers_t;
 
