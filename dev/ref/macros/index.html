@@ -3031,8 +3031,9 @@
 </dl>
 <h4 id="measurement_end"><a name="measurement_end"></a> <code>measurement_end</code></h4>
 <dl>
+<dd>Ends hardware and contract trace collection. Instructions after this macro are executed but not included in the contract/hardware traces.</dd>
 <dd>
-<p>Ends hardware and contract trace collection. Instructions after this macro are executed but not included in the contract/hardware traces.</p>
+<p>On the executor, the macro has an effect only while a measurement is in progress. If it is reached before <code>measurement_start</code>, or again after the measurement has ended, it is skipped. A test case that never starts a measurement produces a corrupted measurement.</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="3:2"><input checked="checked" id="__tabbed_3_1" name="__tabbed_3" type="radio" /><input id="__tabbed_3_2" name="__tabbed_3" type="radio" /><div class="tabbed-labels"><label for="__tabbed_3_1">Syntax</label><label for="__tabbed_3_2">Arguments</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
