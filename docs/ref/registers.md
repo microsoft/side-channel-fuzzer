@@ -43,7 +43,7 @@ Contains a compressed status of the test case execution:
 Bits[0:7] contain a measurement status.
 At the beginning of the test case execution, the bits are set to 0.
 When `measurement_start` macro is executed, the bits are set to 1.
-When `measurement_end` macro is executed, the bits are set to 2.
+When `measurement_end` macro is executed while the bits are set to 1, the bits are set to 2.
 If the measurement status is not 2 at the end of the test case execution, the kernel module will report an error.
 
 Bits[8:31] are unused.
@@ -125,7 +125,7 @@ Contains a compressed status of the test case execution:
 Bits[0:7] contain a measurement status.
 At the beginning of the test case execution, the bits are set to 0.
 When `measurement_start` macro is executed, the bits are set to 1.
-When `measurement_end` macro is executed, the bits are set to 2.
+When `measurement_end` macro is executed while the bits are set to 1, the bits are set to 2.
 If the measurement status is not 2 at the end of the test case execution, the kernel module will
 report an error.
 

@@ -123,7 +123,7 @@ _X86_ONLY_OPTIONS = frozenset({
 })
 """ Options that are rejected when the current ISA is not x86-64 """
 
-_ARCH_ONLY_EXECUTOR_MODES = {'RP+P': 'arm64', 'PP+P': 'x86-64', 'TSC': 'x86-64'}
+_ARCH_ONLY_EXECUTOR_MODES = {'RP+P': 'arm64', 'PP+P': 'x86-64'}
 """ Values of `executor_mode` that are implemented on a single ISA, mapped to that ISA;
     they are rejected when the current ISA differs """
 

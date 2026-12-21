@@ -275,6 +275,43 @@ function set_default_config() {
     done
 }
 
+@test "Executor: Hardware tracing with TSC" {
+    echo "TSC" > /sys/rvzr_executor/measurement_mode
+
+    tmpasm=$TEST_DIR/tmp.asm
+    tmpbin=$TEST_DIR/tmp.o
+    tmpinput=$TEST_DIR/tmp.bin
+
+    if [ $ARCH == "x86_64" ]; then
+        delay="mov \$1000, %rax; 1: dec %rax; jnz 1b"
+    else
+        delay="mov x0, #1000; 1: subs x0, x0, #1; b.ne 1b"
+    fi
+
+    # the trace is the execution time in cycles, with the upper bit marking a valid measurement
+    cycles=()
+    for tc in "nop" "$delay"; do
+        echo "$tc" > $tmpasm
+        load_test_case false $tmpasm $tmpbin
+        load_input false 1 $tmpinput
+
+        run taskset -c 0 cat /sys/rvzr_executor/trace
+        echo "Output ($tc): $output"
+        [ "$status" -eq 0 ]
+        trace=$(echo "$output" | awk -F, '/,/{print $1; exit}')
+        [ "$(((trace >> 63) & 1))" -eq 1 ]
+        cycles+=("$((trace & 0x7fffffffffffffff))")
+    done
+
+    # the loop takes at least a cycle per iteration, but the counter may tick several times
+    # slower than the core clock (x86 TSC under turbo). A counter with a coarser unit reads
+    # far below the lower bound, and a wrapped or stale reading far above the upper one
+    difference=$((cycles[1] - cycles[0]))
+    echo "Difference: $difference"
+    [ "$difference" -ge 100 ]
+    [ "$difference" -le 100000 ]
+}
+
 @test "Executor: Noise Level" {
     x86_only
 

@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Executor mode `RP+P` (robust Prime+Probe; arm64 only), which does not trigger the hardware
   prefetchers. Intended for CPUs where the prefetchers cannot be disabled; it is the
   default mode on arm64.
+- Executor mode `TSC` on arm64, where the execution time is read from the PMU cycle counter
+  (`PMCCNTR_EL0`). Previously, the mode was available only on x86-64.
 
 ### Changed
 
@@ -47,6 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An empty `instruction_categories` list now selects no categories (the pool consists of
   `instruction_allowlist` only). Previously, it selected every category in the ISA spec file,
   bypassing the model backend's list of supported categories.
+- On arm64, the `measurement_end` macro has an effect only after `measurement_start`, as on
+  x86-64. Previously, it also ran without a started measurement, and the resulting hardware
+  trace was reported as valid.
+- On x86-64, the execution time measured in the `TSC` mode no longer includes the reading of
+  the performance counters.
 
 ### Deprecated
 

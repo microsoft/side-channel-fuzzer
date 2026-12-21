@@ -17,10 +17,10 @@
 #define SET_SR_ENDED()                                                                             \
     "and " STATUS_REGISTER_32 ", " STATUS_REGISTER_32 ", #0xFFFFFF00 \n"                           \
     "orr " STATUS_REGISTER_32 ", " STATUS_REGISTER_32 ", " xstr(STATUS_ENDED) " \n"
-#define TEST_SR_ENDED()                                                                            \
-    "mov x16, " STATUS_REGISTER " \n"                                                              \
-    "and x16, x16, #0xFF \n"                                                                       \
-    "cmp x16, " xstr(STATUS_ENDED) " \n"
+// clobber: x16, nzcv
+#define TEST_SR_STARTED()                                                                          \
+    "and x16, " STATUS_REGISTER ", #0xFF \n"                                                       \
+    "cmp x16, " xstr(STATUS_STARTED) " \n"
 
 /// ================================================================================================
 /// Shortcuts

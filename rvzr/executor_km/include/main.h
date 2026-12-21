@@ -21,6 +21,7 @@ typedef enum {
     FLUSH_RELOAD,
     EVICT_RELOAD,
     TSC,
+    N_MEASUREMENT_MODES, // number of modes; not a mode
 } measurement_mode_e;
 
 #define EXECUTOR_DEBUG 0

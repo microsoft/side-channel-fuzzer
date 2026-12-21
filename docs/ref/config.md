@@ -755,7 +755,7 @@ The following options are available for each actor:
         * `E+R` - evict and reload side-channel attack. The hardware traces contain the cache sets that were accessed during the execution of the test case.
         * `PP+P` - partial prime and probe (i.e., leave a subset of cache lines unprimed; x86-64 only). The hardware traces contain the cache sets that were accessed during the execution of the test case.
         * `RP+P` - robust prime and probe, a `P+P` variant for use with hardware prefetchers enabled (arm64 only). It invalidates the L1D cache before priming and visits cache sets in a non-sequential order to prevent the measurement itself from triggering prefetchers. Prefetching caused by the test case remains visible in the traces, which have the same contents as with `P+P`.
-        * `TSC` - use `RDTSCP` instruction to measure the execution time of test cases (x86-64 only). The hardware traces contain the execution time, in cycles.
+        * `TSC` - measure the execution time of test cases. The hardware traces contain the execution time, in cycles. On x86-64, the time is read from the time stamp counter (`RDTSC`), and on arm64, from the PMU cycle counter (`PMCCNTR_EL0`).
 
 #### `executor_warmups`
 
