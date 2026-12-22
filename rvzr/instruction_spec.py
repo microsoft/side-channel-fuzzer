@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 """
 from dataclasses import dataclass
 from enum import Enum
-from typing import List, Final, Tuple, Literal, Optional
+from typing import List, Final, Tuple, Literal, Optional, Sequence
 
 
 class OT(Enum):
@@ -84,6 +84,27 @@ class OperandSpec:
 
     def __str__(self) -> str:
         return "(" + ", ".join(self.values) + ")"
+
+    def merge_flag_values(self, other: Sequence[str]) -> List[str]:
+        """ Return combined flag accesses without modifying this operand. """
+        assert self.type == OT.FLAGS, "Cannot merge flags into a non-flags operand"
+        if len(self.values) != len(other):
+            raise ValueError("Cannot merge flag operands of different lengths")
+
+        merged = []
+        for left, right in zip(self.values, other):
+            accesses = (set(left.split("/")) | set(right.split("/"))) - {""}
+            if not accesses <= {"r", "w", "cw", "undef"}:
+                raise ValueError(f"Invalid flag accesses: {left!r}, {right!r}")
+            if "undef" in accesses:
+                merged.append("undef")
+            elif "w" in accesses:
+                merged.append("r/w" if "r" in accesses else "w")
+            elif "cw" in accesses:
+                merged.append("r/cw" if "r" in accesses else "cw")
+            else:
+                merged.append("r" if "r" in accesses else "")
+        return merged
 
 
 @dataclass

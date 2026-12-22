@@ -219,8 +219,17 @@ def _read_json_spec(isa: InstructionSet, filename: str) -> None:
             if op.has_magic_value:
                 instruction.has_magic_value = True
 
+        flags_index: Optional[int] = None
         for op_node in instruction_node["implicit_operands"]:
             op = _parse_json_operand(op_node, instruction)
+            if op.type == OT.FLAGS:
+                if flags_index is not None:
+                    flags = instruction.implicit_operands[flags_index]
+                    instruction.implicit_operands[flags_index] = OperandSpec(
+                        flags.merge_flag_values(op.values), OT.FLAGS, flags.src or op.src,
+                        flags.dest or op.dest, flags.width)
+                    continue
+                flags_index = len(instruction.implicit_operands)
             instruction.implicit_operands.append(op)
 
         isa.instructions.append(instruction)

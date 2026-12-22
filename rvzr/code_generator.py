@@ -736,9 +736,6 @@ class _OperandGenerator:
         return AgenOp(reg1 + " + " + reg2 + " + " + imm, spec.width)
 
     def _generate_flags_operand(self, spec: OperandSpec, parent: Instruction) -> FlagsOp:
-        # pylint: disable=too-many-branches
-        # justification: there are many options for COND flags, so many branches are needed
-
         cond_op = parent.get_cond_operand()
         if not cond_op:
             return FlagsOp(spec.values)
@@ -747,28 +744,7 @@ class _OperandGenerator:
         if not spec.values:
             return FlagsOp(tuple(flag_values))
 
-        # combine implicit flags with the condition
-        merged_flags = []
-        for flag_pair in zip(flag_values, spec.values):
-            if "undef" in flag_pair:
-                merged_flags.append("undef")
-            elif "r/w" in flag_pair:
-                merged_flags.append("r/w")
-            elif "w" in flag_pair:
-                if "r" in flag_pair:
-                    merged_flags.append("r/w")
-                else:
-                    merged_flags.append("w")
-            elif "cw" in flag_pair:
-                if "r" in flag_pair:
-                    merged_flags.append("r/cw")
-                else:
-                    merged_flags.append("cw")
-            elif "r" in flag_pair:
-                merged_flags.append("r")
-            else:
-                merged_flags.append("")
-        return FlagsOp(tuple(merged_flags))
+        return FlagsOp(tuple(spec.merge_flag_values(flag_values)))
 
     def _generate_cond_operand(self, _: OperandSpec, __: Instruction) -> CondOp:
         cond = random.choice(list(self.target_desc.branch_conditions))

@@ -11,6 +11,7 @@ from rvzr.model_unicorn.model import ARM64UnicornModel
 from rvzr.tc_components.test_case_data import InputData
 from rvzr.factory import get_model
 from rvzr.config import CONF
+from rvzr.data_generator import DataGenerator
 from rvzr.logs import update_logging_after_config_change
 
 from .model_common import Inst, InstList, get_default_input, \
@@ -81,6 +82,32 @@ class ARM64UnicornModelTest(unittest.TestCase):
         ct_trace = self._get_trace(test_case, [input_], "ct")
         variable_latency_trace = self._get_trace(test_case, [input_], "ct-variable-latency")
         self.assertEqual(variable_latency_trace, ct_trace)
+
+    def test_boosting_preserves_carry_dependencies(self) -> None:
+        observations = {
+            "ct-variable-latency": [Inst("sdiv x0, x5, x2", 4, 0, 0)],
+            "ct": [
+                Inst("and x5, x5, #7", 4, 0, 0),
+                Inst("add x5, x5, x20", 4, 0, 0),
+                Inst("ldr x0, [x5]", 4, 0, 0),
+            ],
+        }
+        for clause, suffix in observations.items():
+            with self.subTest(clause=clause):
+                CONF.contract_observation_clause = clause
+                CONF.contract_execution_clause = ["seq"]
+                test_case = InstList([
+                    Inst("sbcs x1, x1, x3", 4, 0, 0),
+                    Inst("sbcs x5, x2, x4", 4, 0, 0),
+                    *suffix,
+                ])
+                model = get_model((MEM_BASE, CODE_BASE))
+                model.load_test_case(test_case.to_test_case())
+                input_ = get_default_input()
+                input_[0]["gpr"][1] = 1
+                ctraces, taints = model.trace_test_case_with_taints([input_], 1)
+                boosted = DataGenerator(10).generate_boosted([input_], taints, 8)
+                self.assertEqual(model.trace_test_case(boosted, 1), ctraces * 8)
 
     def test_ct_cacheline_clauses(self) -> None:
         test_case = InstList([

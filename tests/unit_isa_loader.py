@@ -5,6 +5,7 @@ SPDX-License-Identifier: MIT
 import unittest
 
 import io
+import json
 import os
 import tempfile
 from contextlib import redirect_stdout
@@ -107,6 +108,52 @@ def _load_isa(spec: str, categories: List[str],
 
 
 class InstructionSetParserTest(unittest.TestCase):
+
+    def test_split_flags_are_merged(self) -> None:
+        writes = ["w", "", "", "w", "w", "", "", "", "w"]
+        reads = ["r", "", "", "r", "r", "", "", "", "r"]
+        for values in ((writes, reads), (reads, writes)):
+            with self.subTest(values=values):
+                spec = json.loads(basic)
+                spec[0]["implicit_operands"] = [{
+                    "type_": "FLAGS",
+                    "values": v,
+                    "src": False,
+                    "dest": False,
+                    "width": 0
+                } for v in values]
+                spec[0]["implicit_operands"].insert(1, {
+                    "type_": "REG",
+                    "values": ["rax"],
+                    "src": True,
+                    "dest": False,
+                    "width": 64
+                })
+                isa = _load_isa(json.dumps(spec), ["CATEGORY"], InstructionPoolConstraints.none())
+                operands = isa.instructions[0].implicit_operands
+                self.assertEqual([op.type for op in operands], [OT.FLAGS, OT.REG])
+                self.assertEqual(operands[0].values,
+                                 ("r/w", "", "", "r/w", "r/w", "", "", "", "r/w"))
+                self.assertEqual(operands[1].values, ("rax",))
+
+    def test_split_flags_preserve_access_types(self) -> None:
+        spec = json.loads(basic)
+        values = (
+            ["r", "r/cw", "undef", "", "w", "", "", "", ""],
+            ["cw", "", "r", "w", "", "", "", "", ""],
+            ["", "", "", "", "r", "", "", "", ""],
+        )
+        spec[0]["implicit_operands"] = [{
+            "type_": "FLAGS",
+            "values": v,
+            "src": False,
+            "dest": False,
+            "width": 0
+        } for v in values]
+        isa = _load_isa(json.dumps(spec), ["CATEGORY"], InstructionPoolConstraints.none())
+        operands = isa.instructions[0].implicit_operands
+        self.assertEqual(len(operands), 1)
+        self.assertEqual(operands[0].values, ("r/cw", "r/cw", "undef", "w", "r/w", "", "", "", ""))
 
     def test_parsing(self) -> None:
         spec_file = tempfile.NamedTemporaryFile("w", delete=False)
