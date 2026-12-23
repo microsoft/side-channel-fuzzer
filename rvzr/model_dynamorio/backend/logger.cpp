@@ -111,7 +111,7 @@ void Logger::log_instruction(instr_obs_t instr, dr_mcontext_t *mc, unsigned int 
                        .r11 = mc->r11,
                    }});
     // Optionally, output each instruction's module and location to aid disassembly
-    if (log_level >= LOG_DISASM) {
+    if (log_level >= log_level_t::LOG_DISASM) {
         // Recover module name from DynamoRIO
         const auto &[module_name, offset] = get_module(instr.pc);
         assert(module_name.size() <= sizeof(debug_trace_entry_t::loc.module_name));
@@ -177,7 +177,7 @@ void Logger::log_exception(dr_siginfo_t *siginfo)
 
 void Logger::log_checkpoint(pc_t rollback_pc, uint64_t cur_window_size, size_t cur_store_log_size)
 {
-    if (log_level < LOG_SPEC)
+    if (log_level < log_level_t::LOG_SPEC)
         return;
 
     log.push_back({.type = debug_trace_entry_type_t::ENTRY_CHECKPOINT,
@@ -191,7 +191,7 @@ void Logger::log_checkpoint(pc_t rollback_pc, uint64_t cur_window_size, size_t c
 
 void Logger::log_rollback(unsigned nesting, pc_t rollback_pc)
 {
-    if (log_level < LOG_SPEC)
+    if (log_level < log_level_t::LOG_SPEC)
         return;
 
     log.push_back({.type = debug_trace_entry_type_t::ENTRY_ROLLBACK,
@@ -204,7 +204,7 @@ void Logger::log_rollback(unsigned nesting, pc_t rollback_pc)
 
 void Logger::log_rollback_store(uint64_t addr, uint64_t val, size_t size, uint64_t nesting_level)
 {
-    if (log_level < LOG_SPEC)
+    if (log_level < log_level_t::LOG_SPEC)
         return;
 
     log.push_back({.type = debug_trace_entry_type_t::ENTRY_ROLLBACK_STORE,

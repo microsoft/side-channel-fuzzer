@@ -42,7 +42,7 @@ static std::optional<BranchInfo> get_branch_info(instr_obs_t instr, dr_mcontext_
         return {};
 
     // Get the next PC (fallthrough address) from the cache
-    byte *next_pc = decoder.get_next_pc(dc, (byte *)instr.pc);
+    const byte *next_pc = decoder.get_next_pc(dc, (byte *)instr.pc);
 
     // Parse branch information
     return BranchInfo{

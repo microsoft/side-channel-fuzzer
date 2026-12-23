@@ -153,8 +153,9 @@ vector<string> get_speculator_list()
 unique_ptr<Logger> create_logger(const string &out_path, int level, bool print)
 {
     // Sanitize log level
-    if (level >= Logger::log_level_t::LOG_MAX) {
-        level = Logger::log_level_t::LOG_MAX - 1;
+    const int log_max = (int)Logger::log_level_t::LOG_MAX;
+    if (level >= log_max) {
+        level = log_max - 1;
     } else if (level < 0) {
         level = 0;
     }

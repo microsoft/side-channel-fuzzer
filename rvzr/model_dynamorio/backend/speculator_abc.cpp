@@ -232,15 +232,15 @@ static bool is_supported_reg(const reg_id_t reg)
 
 static std::pair<instr_t *, byte *> get_load_inst(void *dc, byte *pc, Decoder &decoder)
 {
-    // Decode the instruction and get its next PC
+    // Decode the instruction
     instr_t *cur_instr = decoder.get_decoded_instr(dc, pc);
-    byte *next_pc = decoder.get_next_pc(dc, pc);
 
     // Return a nullptr if it's not a load.
     if (not instr_reads_memory(cur_instr))
         return {nullptr, nullptr};
 
-    return {cur_instr, next_pc};
+    // Return the instruction together with its next PC
+    return {cur_instr, decoder.get_next_pc(dc, pc)};
 }
 
 bool SpeculatorABC::handle_exception(void *drcontext, dr_siginfo_t *siginfo)

@@ -126,35 +126,43 @@ static void event_module_load(void * /*drcontext*/, const module_data_t *module_
         memory_layout->record_module_mapping(module_->full_path, module_->start);
     }
 
-    // Helper used to check if a symbol is present in the currently loaded module.
-    auto find_symbol_pc = [&module_](const char *sym, size_t *offset) -> bool {
-        const auto result = drsym_lookup_symbol(module_->full_path, sym, offset, DRSYM_DEMANGLE);
-        return result == DRSYM_SUCCESS;
+    // Helper used to get the address of a symbol in the currently loaded module.
+    // Returns nullptr if the symbol is not present.
+    auto find_symbol_pc = [&module_](const char *sym) -> const_app_pc {
+        size_t offset = 0;
+        const auto result = drsym_lookup_symbol(module_->full_path, sym, &offset, DRSYM_DEMANGLE);
+        if (result != DRSYM_SUCCESS)
+            return nullptr;
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        return module_->start + offset;
     };
 
-    size_t offset = 0;
     if (syms_to_instrument.use_inst_markers) {
         // Check the presence of instrumentation markers
-        if (find_symbol_pc(entry_marker, &offset))
-            glob_dispatcher->register_entry_pc(module_->start + offset);
-        if (find_symbol_pc(exit_marker, &offset))
-            glob_dispatcher->register_exit_pc(module_->start + offset);
+        const_app_pc entry_pc = find_symbol_pc(entry_marker);
+        if (entry_pc != nullptr)
+            glob_dispatcher->register_entry_pc(entry_pc);
+        const_app_pc exit_pc = find_symbol_pc(exit_marker);
+        if (exit_pc != nullptr)
+            glob_dispatcher->register_exit_pc(exit_pc);
     } else {
         // Check if the module contains the function to instrument.
         const char *target_func = syms_to_instrument.entry_sym.c_str();
-        if (find_symbol_pc(target_func, &offset)) {
+        const_app_pc entry_pc = find_symbol_pc(target_func);
+        if (entry_pc != nullptr) {
             // dr_printf("[MODULE_LOAD] Found ENTRY %s in module %s (pc: %p)\n", target_func,
-            //           module_->full_path, module_->start + offset);
-            glob_dispatcher->register_entry_pc(module_->start + offset);
+            //           module_->full_path, entry_pc);
+            glob_dispatcher->register_entry_pc(entry_pc);
         }
     }
 
     // Check if the module contains aby of the ignored functions.
     for (const auto &sym : syms_to_instrument.ignored_syms) {
-        if (find_symbol_pc(sym.c_str(), &offset)) {
+        const_app_pc pause_pc = find_symbol_pc(sym.c_str());
+        if (pause_pc != nullptr) {
             //     dr_printf("[MODULE_LOAD] Found PAUSE %s in module %s (pc: %p)\n", sym,
-            //               module_->full_path, module_->start + offset);
-            glob_dispatcher->register_pause_pc(module_->start + offset);
+            //               module_->full_path, pause_pc);
+            glob_dispatcher->register_pause_pc(pause_pc);
         }
     }
 }

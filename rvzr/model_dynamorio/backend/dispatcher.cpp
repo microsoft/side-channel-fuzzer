@@ -109,13 +109,13 @@ static void dbg_print_function(uint64_t opcode, app_pc pc, unsigned int spec_lev
 static const char *to_string(const dispatcher_state_t &state)
 {
     switch (state) {
-    case OFF:
+    case dispatcher_state_t::OFF:
         return "OFF";
-    case INSTRUMENTED:
+    case dispatcher_state_t::INSTRUMENTED:
         return "INSTRUMENTED";
-    case ON:
+    case dispatcher_state_t::ON:
         return "ON";
-    case PAUSED:
+    case dispatcher_state_t::PAUSED:
         return "PAUSED";
     }
     return "UNKNOWN";
@@ -125,15 +125,15 @@ static const char *to_string(const dispatcher_state_t &state)
 static const char *to_string(const dispatcher_event_t &event)
 {
     switch (event) {
-    case EV_ENTRY_REACHED:
+    case dispatcher_event_t::EV_ENTRY_REACHED:
         return "EV_ENTRY_REACHED";
-    case EV_ENTRY:
+    case dispatcher_event_t::EV_ENTRY:
         return "EV_ENTRY";
-    case EV_PAUSE:
+    case dispatcher_event_t::EV_PAUSE:
         return "EV_PAUSE";
-    case EV_RESUME:
+    case dispatcher_event_t::EV_RESUME:
         return "EV_RESUME";
-    case EV_EXIT:
+    case dispatcher_event_t::EV_EXIT:
         return "EV_EXIT";
     }
     return "UNKNOWN";

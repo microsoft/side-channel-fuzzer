@@ -72,16 +72,16 @@ struct trace_entry_t {
             break;
         case trace_entry_type_t::ENTRY_PC:
             out << " pc: " << std::hex << addr;
-            out << "  (instr sz: " << std::dec << size << ")";
+            out << "  (instr sz: " << std::dec << (uint)size << ")";
             break;
         case trace_entry_type_t::ENTRY_READ:
         case trace_entry_type_t::ENTRY_WRITE:
             out << " addr: " << std::hex << addr;
-            out << "  (sz: " << std::dec << size << ")";
+            out << "  (sz: " << std::dec << (uint)size << ")";
             break;
         case trace_entry_type_t::ENTRY_EXCEPTION:
             out << " faulty_addr: " << std::hex << addr;
-            out << "  (sig: " << std::dec << size << ")";
+            out << "  (sig: " << std::dec << (uint)size << ")";
             break;
         case trace_entry_type_t::ENTRY_IND:
             out << "  --> target: " << std::hex << addr;

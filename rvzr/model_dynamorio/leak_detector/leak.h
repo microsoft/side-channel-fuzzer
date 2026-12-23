@@ -8,7 +8,7 @@
 // ===================================================================
 
 /// @brief Type of mismatch found
-enum leak_type_t : uint8_t {
+enum class leak_type_t : uint8_t {
     I_LEAK = 0, ///< PC mismatch
     D_LEAK = 1, ///< Load/Store address mismatch
 };

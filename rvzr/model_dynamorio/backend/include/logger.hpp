@@ -24,7 +24,7 @@ class Logger
 {
   public:
     /// @brief Verbosity level of the logger
-    enum log_level_t : uint8_t {
+    enum class log_level_t : uint8_t {
         LOG_NONE = 0,         // Disabled
         LOG_INSTRUCTIONS = 1, // Report PC, registers, memory operations and exceptions
         LOG_SPEC = 2,         // Also report rollbacks and checkpoints
@@ -43,7 +43,7 @@ class Logger
     Logger &operator=(Logger &&) = delete;
 
     /// @return true if logging is enabled
-    [[nodiscard]] bool is_enabled() const { return log_level > LOG_NONE; }
+    [[nodiscard]] bool is_enabled() const { return log_level > log_level_t::LOG_NONE; }
     /// @brief close the file that backs the logger
     void close();
     /// @return the path of the file where the logs are dumped to
